@@ -1,0 +1,73 @@
+---
+name: Helm Chart Lint & Unit Test
+description: >-
+  Set up Helm, install SHA256-verified helm-unittest, lint library and
+  application charts, run helm unittest suites, and optionally run ct lint.
+inputs:
+  charts-dir:
+    description: Base directory containing Helm charts (auto-discovered if charts is empty).
+    required: false
+    default: 'charts'
+  charts:
+    description: Optional space- or newline-separated list of chart directories.
+    required: false
+    default: ''
+  helm-version:
+    description: Pinned Helm CLI version.
+    required: false
+    default: 'v3.17.3'
+  helm-unittest-version:
+    description: Pinned helm-unittest plugin release tag.
+    required: false
+    default: 'v0.7.2'
+  helm-unittest-sha256:
+    description: Optional SHA256 checksum for custom helm-unittest versions.
+    required: false
+    default: ''
+  ct-config:
+    description: Path to chart-testing configuration file (for ct lint on PRs).
+    required: false
+    default: 'ct.yaml'
+  run-ct:
+    description: Whether to run ct lint on pull_request events ('true' or 'false').
+    required: false
+    default: 'true'
+  cache:
+    description: Whether to cache the helm-unittest plugin directory ('true' or 'false').
+    required: false
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Helm
+      uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4  # v4
+      with:
+        version: ${{ inputs.helm-version }}
+
+    - name: Cache Helm Plugins
+      if: inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
+      with:
+        path: ~/.local/share/helm/plugins
+        key: helm-unittest-${{ runner.os }}-${{ runner.arch }}-${{ inputs.helm-unittest-version }}
+
+    - name: Install helm-unittest
+      shell: bash
+      env:
+        HELM_UNITTEST_VERSION: ${{ inputs.helm-unittest-version }}
+        HELM_UNITTEST_SHA256: ${{ inputs.helm-unittest-sha256 }}
+      run: bash "$GITHUB_ACTION_PATH/install_unittest.sh"
+
+    - name: Set up chart-testing
+      if: inputs.run-ct == 'true' && github.event_name == 'pull_request'
+      uses: helm/chart-testing-action@0d28d3144d3a25ea2cc349d6e59901c4ff469b3b  # v2.7.0
+
+    - name: Lint & Unit Test Charts
+      shell: bash
+      env:
+        CHARTS_DIR: ${{ inputs.charts-dir }}
+        CHARTS: ${{ inputs.charts }}
+        CT_CONFIG: ${{ inputs.ct-config }}
+        RUN_CT: ${{ inputs.run-ct }}
+        GITHUB_EVENT_NAME: ${{ github.event_name }}
+      run: bash "$GITHUB_ACTION_PATH/lint_and_test.sh"

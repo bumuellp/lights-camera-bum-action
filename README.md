@@ -23,6 +23,9 @@ Reusable, production-grade GitHub Actions suite for CI/CD pipelines, container p
 | **[`setup-tofu-backend`](setup-tofu-backend/)** | Initialize OpenTofu with an S3-compatible remote state backend and masked credentials. | [Read Docs](setup-tofu-backend/README.md) |
 | **[`tofu-module-test`](tofu-module-test/)** | Set up OpenTofu, cache providers, and run `tofu validate` + `tofu test` across modules. | [Read Docs](tofu-module-test/README.md) |
 | **[`ansible-test`](ansible-test/)** | Cached `ansible-core` venv, collection build/install, and `--syntax-check` across discovered playbooks. | [Read Docs](ansible-test/README.md) |
+| **[`helm-chart-test`](helm-chart-test/)** | Set up Helm + verified `helm-unittest`, run strict `helm lint`, unit tests, and optional `ct lint`. | [Read Docs](helm-chart-test/README.md) |
+| **[`helm-chart-audit`](helm-chart-audit/)** | Render Helm charts and audit manifests with `kubeconform`, `kube-score`, and `trivy config`. | [Read Docs](helm-chart-audit/README.md) |
+| **[`release-helm-charts`](release-helm-charts/)** | Package and idempotently push non-library Helm charts to an OCI registry (GHCR). | [Read Docs](release-helm-charts/README.md) |
 | **[`setup-hcloud`](setup-hcloud/)** | Download, cache, and add the official `hcloud` CLI binary to PATH. | [Read Docs](setup-hcloud/README.md) |
 | **[`setup-bats`](setup-bats/)** | Download, cache, and add the `bats-core` Bash testing framework CLI to PATH. | [Read Docs](setup-bats/README.md) |
 | **[`rotate-hcloud-snapshots`](rotate-hcloud-snapshots/)** | Prune older Hetzner Cloud snapshots matching a label selector to maintain target retention. | [Read Docs](rotate-hcloud-snapshots/README.md) |
