@@ -1,0 +1,118 @@
+---
+name: Helm Chart Shift-Left Audit
+description: >-
+  Render Helm charts with default and CI value files and audit rendered
+  manifests using kubeconform, kube-score, and Trivy misconfiguration scans.
+inputs:
+  charts-dir:
+    description: Base directory containing Helm charts (auto-discovered if charts is empty).
+    required: false
+    default: 'charts'
+  charts:
+    description: Optional space- or newline-separated list of chart directories.
+    required: false
+    default: ''
+  helm-version:
+    description: Pinned Helm CLI version.
+    required: false
+    default: 'v3.17.3'
+  k8s-version:
+    description: Target Kubernetes version passed to kubeconform.
+    required: false
+    default: '1.36.4'
+  k8s-minor:
+    description: Target Kubernetes minor version passed to kube-score.
+    required: false
+    default: 'v1.36'
+  skip-crds:
+    description: Comma-separated CRD kinds to skip in kubeconform (empty to disable).
+    required: false
+    default: 'HelmChart,HelmChartConfig'
+  chart-namespaces:
+    description: Space- or newline-separated chart=namespace overrides for helm template.
+    required: false
+    default: ''
+  chart-kube-score-ignores:
+    description: Space- or newline-separated chart=rule1,rule2 overrides for standalone kube-score.
+    required: false
+    default: ''
+  default-kube-score-ignores:
+    description: Default comma-separated kube-score --ignore-test rules for standalone renders.
+    required: false
+    default: 'pod-networkpolicy'
+  combined-kube-score:
+    description: >-
+      Optional newline-separated 'release chart_dir values_file' specs rendered together
+      and piped to kube-score without ignores.
+    required: false
+    default: ''
+  trivy-config:
+    description: Path to trivy.yaml config file (applied if present).
+    required: false
+    default: 'trivy.yaml'
+  trivy-ignorefile:
+    description: Path to .trivyignore.yaml file (applied if present).
+    required: false
+    default: '.trivyignore.yaml'
+  skip-kubeconform:
+    description: Skip kubeconform schema validation ('true' or 'false').
+    required: false
+    default: 'false'
+  skip-trivy:
+    description: Skip Trivy config scan ('true' or 'false').
+    required: false
+    default: 'false'
+  cache:
+    description: Whether to cache audit tool binaries and Trivy DB ('true' or 'false').
+    required: false
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Helm
+      uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4  # v4
+      with:
+        version: ${{ inputs.helm-version }}
+
+    - name: Cache Audit Tool Binaries
+      if: inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
+      with:
+        path: ~/.local/share/helm-audit-tools
+        key: helm-audit-tools-${{ runner.os }}-${{ runner.arch }}-v0.6.7-v1.18.0-v0.76.2
+
+    - name: Cache Trivy Vulnerability DB
+      if: inputs.cache == 'true' && inputs.skip-trivy != 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
+      with:
+        path: ~/.cache/trivy
+        key: trivy-db-${{ runner.os }}-${{ runner.arch }}
+        restore-keys: |
+          trivy-db-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Install Verified Audit Tools
+      shell: bash
+      env:
+        BIN_DIR: ~/.local/share/helm-audit-tools
+        SKIP_KUBECONFORM: ${{ inputs.skip-kubeconform }}
+        SKIP_TRIVY: ${{ inputs.skip-trivy }}
+      run: bash "$GITHUB_ACTION_PATH/install_tools.sh"
+
+    - name: Render & Audit Charts
+      shell: bash
+      env:
+        BIN_DIR: ~/.local/share/helm-audit-tools
+        CHARTS_DIR: ${{ inputs.charts-dir }}
+        CHARTS: ${{ inputs.charts }}
+        K8S_VERSION: ${{ inputs.k8s-version }}
+        K8S_MINOR: ${{ inputs.k8s-minor }}
+        SKIP_CRDS: ${{ inputs.skip-crds }}
+        CHART_NAMESPACES: ${{ inputs.chart-namespaces }}
+        CHART_KUBE_SCORE_IGNORES: ${{ inputs.chart-kube-score-ignores }}
+        DEFAULT_KUBE_SCORE_IGNORES: ${{ inputs.default-kube-score-ignores }}
+        COMBINED_KUBE_SCORE: ${{ inputs.combined-kube-score }}
+        TRIVY_CONFIG: ${{ inputs.trivy-config }}
+        TRIVY_IGNOREFILE: ${{ inputs.trivy-ignorefile }}
+        SKIP_KUBECONFORM: ${{ inputs.skip-kubeconform }}
+        SKIP_TRIVY: ${{ inputs.skip-trivy }}
+      run: bash "$GITHUB_ACTION_PATH/audit.sh"

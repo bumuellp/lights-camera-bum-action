@@ -1,0 +1,161 @@
+---
+name: Reusable Helm CI & Shift-Left Audit
+
+"on":
+  workflow_call:
+    inputs:
+      charts-dir:
+        description: Base directory containing Helm charts.
+        required: false
+        type: string
+        default: "charts"
+      charts:
+        description: Optional space- or newline-separated chart directories.
+        required: false
+        type: string
+        default: ""
+      helm-version:
+        description: Pinned Helm CLI version.
+        required: false
+        type: string
+        default: "v3.17.3"
+      helm-unittest-version:
+        description: Pinned helm-unittest plugin release tag.
+        required: false
+        type: string
+        default: "v0.7.2"
+      helm-unittest-sha256:
+        description: Optional SHA256 checksum for custom helm-unittest versions.
+        required: false
+        type: string
+        default: ""
+      ct-config:
+        description: Path to chart-testing configuration file.
+        required: false
+        type: string
+        default: "ct.yaml"
+      run-ct:
+        description: Whether to run ct lint on pull_request events.
+        required: false
+        type: boolean
+        default: true
+      k8s-version:
+        description: Target Kubernetes version passed to kubeconform.
+        required: false
+        type: string
+        default: "1.36.4"
+      k8s-minor:
+        description: Target Kubernetes minor version passed to kube-score.
+        required: false
+        type: string
+        default: "v1.36"
+      skip-crds:
+        description: Comma-separated CRD kinds to skip in kubeconform.
+        required: false
+        type: string
+        default: "HelmChart,HelmChartConfig"
+      chart-namespaces:
+        description: Space- or newline-separated chart=namespace overrides.
+        required: false
+        type: string
+        default: ""
+      chart-kube-score-ignores:
+        description: Space- or newline-separated chart=rule1,rule2 overrides.
+        required: false
+        type: string
+        default: ""
+      default-kube-score-ignores:
+        description: Default comma-separated kube-score --ignore-test rules.
+        required: false
+        type: string
+        default: "pod-networkpolicy"
+      combined-kube-score:
+        description: Optional newline-separated 'release chart_dir values_file' lines.
+        required: false
+        type: string
+        default: ""
+      trivy-config:
+        description: Path to trivy.yaml config file.
+        required: false
+        type: string
+        default: "trivy.yaml"
+      trivy-ignorefile:
+        description: Path to .trivyignore.yaml file.
+        required: false
+        type: string
+        default: ".trivyignore.yaml"
+      skip-kubeconform:
+        description: Skip kubeconform schema validation.
+        required: false
+        type: boolean
+        default: false
+      skip-trivy:
+        description: Skip Trivy config scan.
+        required: false
+        type: boolean
+        default: false
+      cache:
+        description: Whether to cache plugins, audit binaries, and Trivy DB.
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint-and-test:
+    name: Lint, Schema & Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Lint & Unit Test Helm Charts
+        uses: bumuellp/lights-camera-bum-action/helm-chart-test@v1
+        with:
+          charts-dir: ${{ inputs.charts-dir }}
+          charts: ${{ inputs.charts }}
+          helm-version: ${{ inputs.helm-version }}
+          helm-unittest-version: ${{ inputs.helm-unittest-version }}
+          helm-unittest-sha256: ${{ inputs.helm-unittest-sha256 }}
+          ct-config: ${{ inputs.ct-config }}
+          run-ct: ${{ format('{0}', inputs.run-ct) }}
+          cache: ${{ format('{0}', inputs.cache) }}
+
+  shift-left-audit:
+    name: Kubeconform, Kube-score & Trivy Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+
+      - name: Audit Rendered Helm Charts
+        uses: bumuellp/lights-camera-bum-action/helm-chart-audit@v1
+        with:
+          charts-dir: ${{ inputs.charts-dir }}
+          charts: ${{ inputs.charts }}
+          helm-version: ${{ inputs.helm-version }}
+          k8s-version: ${{ inputs.k8s-version }}
+          k8s-minor: ${{ inputs.k8s-minor }}
+          skip-crds: ${{ inputs.skip-crds }}
+          chart-namespaces: ${{ inputs.chart-namespaces }}
+          chart-kube-score-ignores: ${{ inputs.chart-kube-score-ignores }}
+          default-kube-score-ignores: ${{ inputs.default-kube-score-ignores }}
+          combined-kube-score: ${{ inputs.combined-kube-score }}
+          trivy-config: ${{ inputs.trivy-config }}
+          trivy-ignorefile: ${{ inputs.trivy-ignorefile }}
+          skip-kubeconform: ${{ format('{0}', inputs.skip-kubeconform) }}
+          skip-trivy: ${{ format('{0}', inputs.skip-trivy) }}
+          cache: ${{ format('{0}', inputs.cache) }}
