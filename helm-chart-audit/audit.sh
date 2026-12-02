@@ -28,11 +28,13 @@ SKIP_TRIVY="${SKIP_TRIVY:-false}"
 CRDS_CATALOG_SHA="b50f3fbc45169a14b6d2d3f767b32fd96ef4a3fa"
 SCHEMA_CRD="https://raw.githubusercontent.com/datreeio/CRDs-catalog/${CRDS_CATALOG_SHA}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
 
+combined_out=""
 if [ -n "${RENDER_DIR:-}" ]; then
 	mkdir -p "$RENDER_DIR"
+	trap 'if [ -n "${combined_out:-}" ] && [ -f "$combined_out" ]; then rm -f "$combined_out"; fi' EXIT
 else
 	RENDER_DIR="$(mktemp -d)"
-	trap 'rm -rf "$RENDER_DIR"' EXIT
+	trap 'rm -rf "$RENDER_DIR"; if [ -n "${combined_out:-}" ] && [ -f "$combined_out" ]; then rm -f "$combined_out"; fi' EXIT
 fi
 
 discovered=()
@@ -47,7 +49,10 @@ fi
 
 app_charts=()
 for chart in "${discovered[@]}"; do
-	[ -f "${chart}/Chart.yaml" ] || continue
+	if [ ! -f "${chart}/Chart.yaml" ]; then
+		echo "ERROR: Chart.yaml not found in '${chart}'." >&2
+		exit 1
+	fi
 	ctype="$(awk -F': *' '/^type:/ {print $2; exit}' "${chart}/Chart.yaml" | tr -d "\"' \r")"
 	if [ "$ctype" != "library" ]; then
 		app_charts+=("$chart")
@@ -134,7 +139,7 @@ done
 
 if [ -n "$COMBINED_KUBE_SCORE" ]; then
 	echo "=== Combined multi-chart kube-score ==="
-	combined_out="${RENDER_DIR}/_combined.yaml"
+	combined_out="$(mktemp)"
 	: >"$combined_out"
 	while IFS= read -r line || [ -n "$line" ]; do
 		line="${line#"${line%%[![:space:]]*}"}"
@@ -160,9 +165,17 @@ if [ "$SKIP_TRIVY" != "true" ]; then
 	trivy_args=(config)
 	if [ -n "$TRIVY_CONFIG" ] && [ -f "$TRIVY_CONFIG" ]; then
 		trivy_args+=(--config "$TRIVY_CONFIG")
+	elif [ -n "$TRIVY_CONFIG" ] && [ "$TRIVY_CONFIG" != "trivy.yaml" ]; then
+		echo "ERROR: trivy-config file not found: '${TRIVY_CONFIG}'." >&2
+		exit 1
+	else
+		trivy_args+=(--exit-code 1)
 	fi
 	if [ -n "$TRIVY_IGNOREFILE" ] && [ -f "$TRIVY_IGNOREFILE" ]; then
 		trivy_args+=(--ignorefile "$TRIVY_IGNOREFILE")
+	elif [ -n "$TRIVY_IGNOREFILE" ] && [ "$TRIVY_IGNOREFILE" != ".trivyignore.yaml" ]; then
+		echo "ERROR: trivy-ignorefile not found: '${TRIVY_IGNOREFILE}'." >&2
+		exit 1
 	fi
 	trivy "${trivy_args[@]}" "$RENDER_DIR"
 fi

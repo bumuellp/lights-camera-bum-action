@@ -23,3 +23,13 @@ Composite GitHub Action that sets up Helm, installs a SHA256-verified `helm-unit
     fetch-depth: 0
 - uses: bumuellp/lights-camera-bum-action/helm-chart-test@v1
 ```
+
+Or via the reusable workflow [`helm-ci.yml`](../.github/workflows/helm-ci.yml) (ensure caller job grants `permissions: contents: read`):
+
+```yaml
+jobs:
+  helm-ci:
+    permissions:
+      contents: read
+    uses: bumuellp/lights-camera-bum-action/.github/workflows/helm-ci.yml@v1
+```

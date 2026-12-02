@@ -10,14 +10,21 @@ shopt -s nullglob
 
 CHARTS_DIR="${CHARTS_DIR:-charts}"
 CHARTS="${CHARTS:-}"
-REGISTRY_HOST="${REGISTRY_HOST:-ghcr.io}"
+REGISTRY_HOST="${REGISTRY_HOST:-}"
 REGISTRY="${REGISTRY:-}"
 REPOSITORY_OWNER="${REPOSITORY_OWNER:-}"
 
 if [ -z "$REGISTRY" ]; then
 	: "${REPOSITORY_OWNER:?REPOSITORY_OWNER or REGISTRY must be set}"
+	REGISTRY_HOST="${REGISTRY_HOST:-ghcr.io}"
 	owner_lower="$(printf '%s' "$REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
 	REGISTRY="oci://${REGISTRY_HOST}/${owner_lower}/charts"
+else
+	REGISTRY="${REGISTRY%/}"
+	if [ -z "$REGISTRY_HOST" ]; then
+		stripped="${REGISTRY#oci://}"
+		REGISTRY_HOST="${stripped%%/*}"
+	fi
 fi
 
 if [ -n "${PKG_DIR:-}" ]; then
@@ -48,7 +55,10 @@ fi
 
 app_charts=()
 for chart in "${discovered[@]}"; do
-	[ -f "${chart}/Chart.yaml" ] || continue
+	if [ ! -f "${chart}/Chart.yaml" ]; then
+		echo "ERROR: Chart.yaml not found in '${chart}'." >&2
+		exit 1
+	fi
 	ctype="$(awk -F': *' '/^type:/ {print $2; exit}' "${chart}/Chart.yaml" | tr -d "\"' \r")"
 	if [ "$ctype" != "library" ]; then
 		app_charts+=("$chart")
@@ -64,8 +74,8 @@ printf '%s\n' "$REGISTRY_TOKEN" | helm registry login "$REGISTRY_HOST" -u "$REGI
 
 for chart in "${app_charts[@]}"; do
 	meta="$(helm show chart "$chart")"
-	name="$(printf '%s\n' "$meta" | awk -F': *' '/^name:/ {print $2; exit}' | tr -d '"'\''\r')"
-	version="$(printf '%s\n' "$meta" | awk -F': *' '/^version:/ {print $2; exit}' | tr -d '"'\''\r')"
+	name="$(printf '%s\n' "$meta" | awk -F': *' '/^name:/ {print $2; exit}' | tr -d "\"' \r")"
+	version="$(printf '%s\n' "$meta" | awk -F': *' '/^version:/ {print $2; exit}' | tr -d "\"' \r")"
 
 	if [ -z "$name" ] || [ -z "$version" ]; then
 		echo "ERROR: Failed to resolve name/version for ${chart}" >&2

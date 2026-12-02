@@ -24,6 +24,11 @@ name: Reusable Helm OCI Release
         required: false
         type: string
         default: "v0.7.2"
+      helm-unittest-sha256:
+        description: Optional SHA256 checksum for custom helm-unittest versions.
+        required: false
+        type: string
+        default: ""
       k8s-version:
         description: Target Kubernetes version passed to kubeconform.
         required: false
@@ -75,10 +80,10 @@ name: Reusable Helm OCI Release
         type: string
         default: ""
       registry-host:
-        description: OCI registry hostname for helm registry login/logout.
+        description: OCI registry hostname (derived from registry if omitted, default ghcr.io).
         required: false
         type: string
-        default: "ghcr.io"
+        default: ""
       registry-user:
         description: Registry username (defaults to github.actor).
         required: false
@@ -99,7 +104,7 @@ permissions:
   packages: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: release-helm-charts-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -113,6 +118,7 @@ jobs:
       charts: ${{ inputs.charts }}
       helm-version: ${{ inputs.helm-version }}
       helm-unittest-version: ${{ inputs.helm-unittest-version }}
+      helm-unittest-sha256: ${{ inputs.helm-unittest-sha256 }}
       run-ct: false
       k8s-version: ${{ inputs.k8s-version }}
       k8s-minor: ${{ inputs.k8s-minor }}

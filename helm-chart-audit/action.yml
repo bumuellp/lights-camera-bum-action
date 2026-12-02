@@ -79,7 +79,9 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
       with:
         path: ~/.local/share/helm-audit-tools
-        key: helm-audit-tools-${{ runner.os }}-${{ runner.arch }}-v0.6.7-v1.18.0-v0.76.2
+        key: >-
+          helm-audit-tools-${{ runner.os }}-${{ runner.arch
+          }}-v0.6.7-v1.18.0-v0.76.2-${{ inputs.skip-kubeconform }}-${{ inputs.skip-trivy }}
 
     - name: Cache Trivy Vulnerability DB
       if: inputs.cache == 'true' && inputs.skip-trivy != 'true'

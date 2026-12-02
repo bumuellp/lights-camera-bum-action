@@ -23,3 +23,14 @@ Composite GitHub Action that logs into an OCI registry (defaulting to `ghcr.io`)
   with:
     registry-token: ${{ secrets.GITHUB_TOKEN }}
 ```
+
+Or via the reusable workflow [`release-helm-charts.yml`](../.github/workflows/release-helm-charts.yml) (caller jobs must grant `contents: read` and `packages: write`):
+
+```yaml
+jobs:
+  release-charts:
+    permissions:
+      contents: read
+      packages: write
+    uses: bumuellp/lights-camera-bum-action/.github/workflows/release-helm-charts.yml@v1
+```

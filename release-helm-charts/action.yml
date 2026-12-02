@@ -21,9 +21,9 @@ inputs:
     required: false
     default: ''
   registry-host:
-    description: OCI registry hostname for helm registry login/logout.
+    description: OCI registry hostname (derived from registry input if omitted, default ghcr.io).
     required: false
-    default: 'ghcr.io'
+    default: ''
   registry-user:
     description: Registry username for helm registry login.
     required: false

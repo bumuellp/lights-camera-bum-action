@@ -22,6 +22,8 @@ Composite GitHub Action that installs SHA256-verified `kubeconform`, `kube-score
 | `skip-trivy` | No | `'false'` | Skip `trivy config` scan (`'true'`/`'false'`). |
 | `cache` | No | `'true'` | Cache audit binaries and Trivy DB (`'true'`/`'false'`). |
 
+> **Note:** Audit binary downloads target `linux/amd64` runners (`ubuntu-latest`).
+
 ## Usage
 
 ```yaml

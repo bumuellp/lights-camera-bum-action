@@ -67,7 +67,12 @@ for chart in "${app_charts[@]}"; do
 	fi
 done
 
-if [ "$RUN_CT" = "true" ] && [ "$GITHUB_EVENT_NAME" = "pull_request" ] && [ -n "$CT_CONFIG" ] && [ -f "$CT_CONFIG" ]; then
-	echo "=== Running chart-testing (ct lint) ==="
-	ct lint --config "$CT_CONFIG"
+if [ "$RUN_CT" = "true" ] && [ "$GITHUB_EVENT_NAME" = "pull_request" ] && [ -n "$CT_CONFIG" ]; then
+	if [ -f "$CT_CONFIG" ]; then
+		echo "=== Running chart-testing (ct lint) ==="
+		ct lint --config "$CT_CONFIG"
+	elif [ "$CT_CONFIG" != "ct.yaml" ]; then
+		echo "ERROR: ct-config file not found: '${CT_CONFIG}'." >&2
+		exit 1
+	fi
 fi

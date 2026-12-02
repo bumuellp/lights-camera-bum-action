@@ -40,10 +40,7 @@ def _make_chart(
     cdir = base / name
     cdir.mkdir(parents=True, exist_ok=True)
     chart_yaml = f"apiVersion: v2\nname: {name}\nversion: 0.1.0\n"
-    if is_library:
-        chart_yaml += "type: library\n"
-    else:
-        chart_yaml += "type: application\n"
+    chart_yaml += "type: library\n" if is_library else "type: application\n"
     (cdir / "Chart.yaml").write_text(chart_yaml)
     if with_tests:
         (cdir / "tests").mkdir(exist_ok=True)
@@ -66,7 +63,7 @@ def test_helm_actions_and_workflows_valid():
     ci_wf = yaml.safe_load(HELM_CI_WF.read_text(encoding="utf-8"))
     assert ci_wf["permissions"] == {"contents": "read"}
     assert "workflow_call" in ci_wf["on"]
-    assert "concurrency" in ci_wf
+    assert ci_wf["concurrency"]["group"].startswith("helm-ci-")
 
     rel_wf = yaml.safe_load(HELM_RELEASE_WF.read_text(encoding="utf-8"))
     assert rel_wf["permissions"] == {"contents": "read", "packages": "write"}
@@ -76,6 +73,8 @@ def test_helm_actions_and_workflows_valid():
         "packages": "write",
     }
     assert rel_wf["jobs"]["release"]["needs"] == ["verify"]
+    assert rel_wf["concurrency"]["group"].startswith("release-helm-charts-")
+    assert "helm-unittest-sha256" in rel_wf["on"]["workflow_call"]["inputs"]
     assert "workflow_call" in rel_wf["on"]
 
 
@@ -142,7 +141,31 @@ def test_lint_and_test_fails_when_no_charts_found(tmp_path):
     assert "No Helm charts found" in res.stderr
 
 
-def test_audit_renders_applies_namespaces_ignores_combined_and_trivy(tmp_path):
+def test_lint_and_test_fails_on_missing_custom_ct_config(tmp_path):
+    _make_chart(tmp_path / "charts", "bum-app")
+    mock_bin = tmp_path / "bin"
+    mock_bin.mkdir()
+    _write_exec(mock_bin / "helm", "exit 0\n")
+
+    res = subprocess.run(
+        ["bash", str(LINT_AND_TEST)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={
+            "PATH": f"{mock_bin}:{os.environ.get('PATH', '')}",
+            "CHARTS_DIR": "charts",
+            "CT_CONFIG": "custom-ct.yaml",
+            "RUN_CT": "true",
+            "GITHUB_EVENT_NAME": "pull_request",
+        },
+    )
+    assert res.returncode == 1
+    assert "ct-config file not found" in res.stderr
+
+
+def test_audit_isolates_combined_manifest_outside_render_dir(tmp_path):
     charts = tmp_path / "charts"
     _make_chart(charts, "bum-common", is_library=True)
     _make_chart(charts, "zero-trust-namespace")
@@ -153,6 +176,7 @@ def test_audit_renders_applies_namespaces_ignores_combined_and_trivy(tmp_path):
     mock_bin = tmp_path / "bin"
     mock_bin.mkdir()
     log = tmp_path / "calls.log"
+    render_files_log = tmp_path / "render_files.log"
     _write_exec(
         mock_bin / "helm",
         f'echo "helm $*" >> "{log}"\n'
@@ -161,7 +185,10 @@ def test_audit_renders_applies_namespaces_ignores_combined_and_trivy(tmp_path):
     )
     _write_exec(mock_bin / "kubeconform", f'echo "kubeconform $*" >> "{log}"\nexit 0\n')
     _write_exec(mock_bin / "kube-score", f'echo "kube-score $*" >> "{log}"\nexit 0\n')
-    _write_exec(mock_bin / "trivy", f'echo "trivy $*" >> "{log}"\nexit 0\n')
+    _write_exec(
+        mock_bin / "trivy",
+        f'echo "trivy $*" >> "{log}"\nls -1 "${{@: -1}}" > "{render_files_log}"\nexit 0\n',
+    )
 
     render_dir = tmp_path / "rendered"
     res = subprocess.run(
@@ -173,6 +200,7 @@ def test_audit_renders_applies_namespaces_ignores_combined_and_trivy(tmp_path):
         env={
             "PATH": f"{mock_bin}:{os.environ.get('PATH', '')}",
             "HOME": str(tmp_path / "home"),
+            "TMPDIR": str(tmp_path),
             "BIN_DIR": str(tmp_path / "missing-bin"),
             "RENDER_DIR": str(render_dir),
             "CHARTS_DIR": "charts",
@@ -198,16 +226,63 @@ def test_audit_renders_applies_namespaces_ignores_combined_and_trivy(tmp_path):
         for line in lines
     )
     assert any(
-        line == f"kube-score score --kubernetes-version v1.36 {render_dir}/_combined.yaml"
+        line.startswith("kube-score score --kubernetes-version v1.36 ")
+        and f"{render_dir}/_combined.yaml" not in line
         for line in lines
     )
-    assert any(
-        line == f"trivy config --config trivy.yaml --ignorefile .trivyignore.yaml {render_dir}"
-        for line in lines
+    assert "_combined.yaml" not in render_files_log.read_text()
+    assert f"trivy config --config trivy.yaml --ignorefile .trivyignore.yaml {render_dir}" in lines
+
+
+def test_audit_adds_exit_code_1_when_trivy_config_absent_and_fails_on_missing_chart(
+    tmp_path,
+):
+    charts = tmp_path / "charts"
+    _make_chart(charts, "bum-app")
+    mock_bin = tmp_path / "bin"
+    mock_bin.mkdir()
+    log = tmp_path / "calls.log"
+    _write_exec(mock_bin / "helm", 'echo "kind: Pod"\nexit 0\n')
+    _write_exec(mock_bin / "kubeconform", "exit 0\n")
+    _write_exec(mock_bin / "kube-score", "exit 0\n")
+    _write_exec(mock_bin / "trivy", f'echo "trivy $*" >> "{log}"\nexit 0\n')
+
+    render_dir = tmp_path / "rendered"
+    res = subprocess.run(
+        ["bash", str(AUDIT_CHARTS)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={
+            "PATH": f"{mock_bin}:{os.environ.get('PATH', '')}",
+            "HOME": str(tmp_path / "home"),
+            "TMPDIR": str(tmp_path),
+            "RENDER_DIR": str(render_dir),
+            "CHARTS_DIR": "charts",
+        },
     )
+    assert res.returncode == 0, res.stderr
+    assert f"trivy config --exit-code 1 {render_dir}" in log.read_text().splitlines()
+
+    res_missing = subprocess.run(
+        ["bash", str(AUDIT_CHARTS)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={
+            "PATH": f"{mock_bin}:{os.environ.get('PATH', '')}",
+            "HOME": str(tmp_path / "home"),
+            "TMPDIR": str(tmp_path),
+            "CHARTS": "charts/bum-app charts/typo-chart",
+        },
+    )
+    assert res_missing.returncode == 1
+    assert "Chart.yaml not found in 'charts/typo-chart'" in res_missing.stderr
 
 
-def test_release_skips_published_pushes_new_and_logs_out(tmp_path):
+def test_release_skips_published_pushes_new_and_fails_on_missing_chart(tmp_path):
     charts = tmp_path / "charts"
     _make_chart(charts, "bum-common", is_library=True)
     _make_chart(charts, "bum-app")
@@ -230,6 +305,7 @@ def test_release_skips_published_pushes_new_and_logs_out(tmp_path):
         'if [ "$1" = "package" ]; then\n'
         '  cname="$(basename "$2")"\n'
         '  dest=""\n'
+        '  prev=""\n'
         '  for a in "$@"; do\n'
         '    if [ "$prev" = "--destination" ]; then dest="$a"; fi\n'
         '    prev="$a"\n'
@@ -248,9 +324,9 @@ def test_release_skips_published_pushes_new_and_logs_out(tmp_path):
         check=False,
         env={
             "PATH": f"{mock_bin}:{os.environ.get('PATH', '')}",
+            "TMPDIR": str(tmp_path),
             "CHARTS_DIR": "charts",
             "PKG_DIR": str(pkg_dir),
-            "REGISTRY_HOST": "ghcr.io",
             "REGISTRY_USER": "bot",
             "REGISTRY_TOKEN": "secret-token",
             "REPOSITORY_OWNER": "MyOrg",
@@ -264,14 +340,46 @@ def test_release_skips_published_pushes_new_and_logs_out(tmp_path):
     assert f"helm push {pkg_dir}/edge-gateway-0.1.0.tgz oci://ghcr.io/myorg/charts" in lines
     assert "helm registry logout ghcr.io" in lines
 
+    res_missing = subprocess.run(
+        ["bash", str(RELEASE_CHARTS)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={
+            "PATH": f"{mock_bin}:{os.environ.get('PATH', '')}",
+            "CHARTS": "charts/bum-app charts/missing-chart",
+            "REGISTRY_USER": "bot",
+            "REGISTRY_TOKEN": "secret-token",
+            "REPOSITORY_OWNER": "MyOrg",
+        },
+    )
+    assert res_missing.returncode == 1
+    assert "Chart.yaml not found in 'charts/missing-chart'" in res_missing.stderr
+
 
 def test_install_unittest_skips_when_present_and_installs_with_sha256(tmp_path):
     mock_bin = tmp_path / "bin"
     mock_bin.mkdir()
+
+    # Exercise skip branch when plugin already exists.
+    _write_exec(
+        mock_bin / "helm",
+        'if [ "$1" = "plugin" ]; then printf "NAME\\tVERSION\\nunittest\\t0.7.2\\n"; fi\nexit 0\n',
+    )
+    res_skip = subprocess.run(
+        ["bash", str(INSTALL_UNITTEST)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": f"{mock_bin}:{os.environ.get('PATH', '')}", "TMPDIR": str(tmp_path)},
+    )
+    assert res_skip.returncode == 0, res_skip.stderr
+    assert "already installed" in res_skip.stdout
+
+    # Exercise SHA256-verified installation branch.
     plugin_dir = tmp_path / "plugins"
     plugin_dir.mkdir()
-
-    # Build a valid tar.gz plugin archive to verify checksum check passes.
     src = tmp_path / "src"
     src.mkdir()
     (src / "plugin.yaml").write_text("name: unittest\n")
@@ -302,6 +410,7 @@ def test_install_unittest_skips_when_present_and_installs_with_sha256(tmp_path):
         check=False,
         env={
             "PATH": f"{mock_bin}:{os.environ.get('PATH', '')}",
+            "TMPDIR": str(tmp_path),
             "HELM_UNITTEST_VERSION": "v9.9.9",
             "HELM_UNITTEST_SHA256": digest,
         },
@@ -330,6 +439,7 @@ def test_install_tools_uses_cache_marker_when_already_installed(tmp_path):
         env={
             "PATH": os.environ.get("PATH", ""),
             "HOME": str(tmp_path),
+            "TMPDIR": str(tmp_path),
             "BIN_DIR": str(bin_dir),
             "GITHUB_PATH": str(github_path),
         },
