@@ -37,7 +37,7 @@ runs:
   steps:
     - name: Setup Hetzner Cloud CLI
       if: inputs.provider == 'hetzner'
-      uses: bumuellp/lights-camera-bum-action/setup-hcloud@e13ffa1fb937ece0ff0fb24c0d9b538b80c3de2e # v1
+      uses: bumuellp/lights-camera-bum-action/setup-hcloud@87c0c08107ec5c764ee08908b0d10653a4dd4872 # v1
       with:
         token: ${{ inputs.token }}
 

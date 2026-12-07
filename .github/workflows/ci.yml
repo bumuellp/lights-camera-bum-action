@@ -31,6 +31,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Run Pre-Commit via Shared Action
-        uses: bumuellp/lights-camera-bum-action/pre-commit@5ddbb7a43c1bdab312398f243434dd040507c5a7 # v1
+        uses: bumuellp/lights-camera-bum-action/pre-commit@87c0c08107ec5c764ee08908b0d10653a4dd4872 # v1
         with:
           extra-args: ${{ inputs.extra-args || '--all-files --show-diff-on-failure' }}
