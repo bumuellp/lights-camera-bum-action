@@ -82,6 +82,49 @@ jobs:
 
 ---
 
+## 🔁 Reusable Workflows
+
+Call these with `jobs.<id>.uses: bumuellp/lights-camera-bum-action/.github/workflows/<file>@<sha>`.
+
+| Workflow | Description |
+| :--- | :--- |
+| **`ci.yml`** | Runs `pre-commit` quality gates via the `pre-commit` action. |
+| **`node-ci.yml`** | Installs npm dependencies and runs the `typecheck`, `test` and `build` scripts (optionally `lint` and Playwright) via the `setup-node` action. Complements the `ts-typecheck` / `js-tests` hooks of [`cabumtain-hook`](https://github.com/bumuellp/cabumtain-hook), which skip in CI. |
+| **`deploy-pages.yml`** | Builds a static site and deploys it to GitHub Pages. The build step receives `BASE_PATH` (e.g. `/my-repo`, empty for user pages or custom domains), `SITE_URL` and `SITE_ORIGIN` from `actions/configure-pages`. |
+| **`deploy-images.yml`**, **`helm-ci.yml`**, **`release-helm-charts.yml`**, **`tofu-test.yml`**, **`ansible-test.yml`** | Container image, Helm, OpenTofu and Ansible pipelines. |
+
+### Node.js CI and GitHub Pages for an Astro or Vite site
+
+```yaml
+jobs:
+  node-ci:
+    uses: bumuellp/lights-camera-bum-action/.github/workflows/node-ci.yml@<sha> # v1
+    with:
+      node-version-file: .node-version
+      install-playwright: true   # when the test script runs Playwright
+
+  deploy:
+    needs: node-ci
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: bumuellp/lights-camera-bum-action/.github/workflows/deploy-pages.yml@<sha> # v1
+```
+
+Read the base path in the site config instead of hard-coding the repository name:
+
+```js
+// astro.config.mjs
+export default defineConfig({
+  site: process.env.SITE_ORIGIN,
+  base: process.env.BASE_PATH || "/",
+});
+```
+
+---
+
 ## 🧪 Testing Pyramid & Quality Assurance
 
 This repository employs a 3-tier testing architecture:

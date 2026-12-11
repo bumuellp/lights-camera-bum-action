@@ -52,7 +52,17 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
+      - name: Resolve GitHub Pages Metadata
+        id: pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      # BASE_PATH ("/repo" for project pages, "" for user pages or custom domains)
+      # and SITE_URL let the build set its base path without hard-coding the repository name.
       - name: Build Site
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+          SITE_ORIGIN: ${{ steps.pages.outputs.origin }}
         run: ${{ inputs.build-command }}
 
       - name: Upload GitHub Pages Artifact

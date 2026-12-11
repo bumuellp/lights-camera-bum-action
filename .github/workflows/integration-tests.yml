@@ -162,3 +162,10 @@ jobs:
             exit 1
           fi
           echo "PASS: Action correctly rejected invalid configuration."
+
+  test-node-ci-workflow:
+    name: Test reusable node-ci workflow
+    uses: ./.github/workflows/node-ci.yml
+    with:
+      node-version: '24'
+      workspaces: tests/fixtures/node-app

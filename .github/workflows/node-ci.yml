@@ -1,0 +1,106 @@
+---
+name: Reusable Node.js CI
+
+'on':
+  workflow_call:
+    inputs:
+      node-version:
+        description: Explicit Node.js version (leave empty to use node-version-file).
+        required: false
+        type: string
+        default: ''
+      node-version-file:
+        description: File containing the Node.js version (.node-version, .nvmrc, package.json).
+        required: false
+        type: string
+        default: '.node-version'
+      workspaces:
+        description: Space-separated package directories (e.g. '.' or 'apps/web packages/ui').
+        required: false
+        type: string
+        default: '.'
+      run-lint:
+        description: Run the lint script in every workspace.
+        required: false
+        type: boolean
+        default: false
+      lint-script:
+        description: Package.json script name used for linting.
+        required: false
+        type: string
+        default: 'lint'
+      run-typecheck:
+        description: Run the typecheck script in every workspace.
+        required: false
+        type: boolean
+        default: true
+      typecheck-script:
+        description: Package.json script name used for type checking (e.g. running astro check or tsc).
+        required: false
+        type: string
+        default: 'typecheck'
+      run-test:
+        description: Run the test script in every workspace.
+        required: false
+        type: boolean
+        default: true
+      test-script:
+        description: Package.json script name used for tests (should not start a watch mode).
+        required: false
+        type: string
+        default: 'test'
+      run-build:
+        description: Run the build script in every workspace.
+        required: false
+        type: boolean
+        default: true
+      build-script:
+        description: Package.json script name used for building.
+        required: false
+        type: string
+        default: 'build'
+      install-playwright:
+        description: Install Playwright browsers before the checks (for end-to-end tests).
+        required: false
+        type: boolean
+        default: false
+      playwright-browsers:
+        description: Space-separated Playwright browser targets to install.
+        required: false
+        type: string
+        default: 'chromium'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-node-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  node-ci:
+    name: Node.js Lint, Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+
+      - name: Run Node.js Quality Gates
+        uses: bumuellp/lights-camera-bum-action/setup-node@v1
+        with:
+          node-version: ${{ inputs.node-version }}
+          node-version-file: ${{ inputs.node-version == '' && inputs.node-version-file || '' }}
+          workspaces: ${{ inputs.workspaces }}
+          install-playwright: ${{ format('{0}', inputs.install-playwright) }}
+          playwright-browsers: ${{ inputs.playwright-browsers }}
+          run-lint: ${{ format('{0}', inputs.run-lint) }}
+          lint-script: ${{ inputs.lint-script }}
+          run-typecheck: ${{ format('{0}', inputs.run-typecheck) }}
+          typecheck-script: ${{ inputs.typecheck-script }}
+          run-test: ${{ format('{0}', inputs.run-test) }}
+          test-script: ${{ inputs.test-script }}
+          run-build: ${{ format('{0}', inputs.run-build) }}
+          build-script: ${{ inputs.build-script }}
