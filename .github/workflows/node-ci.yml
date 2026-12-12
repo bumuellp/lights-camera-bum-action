@@ -89,7 +89,7 @@ jobs:
           persist-credentials: false
 
       - name: Run Node.js Quality Gates
-        uses: bumuellp/lights-camera-bum-action/setup-node@v1
+        uses: bumuellp/lights-camera-bum-action/setup-node@c492c106db70bdf90ca02a1ad39c9470ae817ab9 # v1
         with:
           node-version: ${{ inputs.node-version }}
           node-version-file: ${{ inputs.node-version == '' && inputs.node-version-file || '' }}
