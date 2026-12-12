@@ -146,7 +146,7 @@ jobs:
           persist-credentials: false
 
       - name: Package & Push Charts to OCI Registry
-        uses: bumuellp/lights-camera-bum-action/release-helm-charts@v1
+        uses: bumuellp/lights-camera-bum-action/release-helm-charts@c492c106db70bdf90ca02a1ad39c9470ae817ab9 # v1
         with:
           charts-dir: ${{ inputs.charts-dir }}
           charts: ${{ inputs.charts }}

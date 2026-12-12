@@ -120,7 +120,7 @@ jobs:
           persist-credentials: false
 
       - name: Lint & Unit Test Helm Charts
-        uses: bumuellp/lights-camera-bum-action/helm-chart-test@v1
+        uses: bumuellp/lights-camera-bum-action/helm-chart-test@c492c106db70bdf90ca02a1ad39c9470ae817ab9 # v1
         with:
           charts-dir: ${{ inputs.charts-dir }}
           charts: ${{ inputs.charts }}
@@ -142,7 +142,7 @@ jobs:
           persist-credentials: false
 
       - name: Audit Rendered Helm Charts
-        uses: bumuellp/lights-camera-bum-action/helm-chart-audit@v1
+        uses: bumuellp/lights-camera-bum-action/helm-chart-audit@c492c106db70bdf90ca02a1ad39c9470ae817ab9 # v1
         with:
           charts-dir: ${{ inputs.charts-dir }}
           charts: ${{ inputs.charts }}
