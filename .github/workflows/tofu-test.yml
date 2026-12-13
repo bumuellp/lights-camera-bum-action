@@ -49,7 +49,7 @@ jobs:
           persist-credentials: false
 
       - name: Validate & Test OpenTofu Modules
-        uses: bumuellp/lights-camera-bum-action/tofu-module-test@v1
+        uses: bumuellp/lights-camera-bum-action/tofu-module-test@c492c106db70bdf90ca02a1ad39c9470ae817ab9 # v1
         with:
           modules-glob: ${{ inputs.modules-glob }}
           tofu-version: ${{ inputs.tofu-version }}
