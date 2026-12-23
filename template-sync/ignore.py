@@ -1,4 +1,4 @@
-""".templatesyncignore parsing.
+""".templatesyncignore parsing, shared by sync.py and release_check.py.
 
 Lines are git pathspecs relative to the repository root, so they can be passed to
 git as ":(exclude)<line>". Comment lines (starting with "#", as in

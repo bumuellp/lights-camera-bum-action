@@ -97,7 +97,8 @@ For tests and previews only: `TEMPLATE_URL` (a local template path instead of Gi
 | [`pins.py`](pins.py) | Finds and rewrites Renovate-owned pins |
 | [`config.py`](config.py) | Settings from the environment, validated |
 | [`commands.py`](commands.py) | Running git and gh, log annotations |
-| [`ignore.py`](ignore.py) | `.templatesyncignore` rules |
+| [`ignore.py`](ignore.py) | `.templatesyncignore` rules, shared with `release_check.py` |
+| [`release_check.py`](release_check.py) | Code of the [`template-release-check`](../template-release-check/) action |
 
 ## 🧪 Tests
 
