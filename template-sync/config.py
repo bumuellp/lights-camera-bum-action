@@ -13,6 +13,9 @@ IGNORE_FILE = ".templatesyncignore"
 BOOTSTRAP_MAX_DIFF = 10  # a guessed first version this close counts as matching
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
+# In every sync commit's message. Commits made through the GitHub API are authored by the
+# token's account, not the bot, so the sync recognizes its own commits by this trailer.
+TRAILER = "Template-sync"
 
 
 @dataclass(frozen=True)
@@ -26,6 +29,7 @@ class Config:
     automerge_on_merged: bool = False
     max_deleted_lines: int = 50
     dry_run: bool = False
+    signed_commits: bool = True
     git_user_name: str = BOT_NAME
     git_user_email: str = BOT_EMAIL
     assignees: str = ""
@@ -61,6 +65,7 @@ class Config:
             automerge_on_merged=flag("AUTOMERGE_ON_MERGED", False),
             max_deleted_lines=number("MAX_DELETED_LINES", 50),
             dry_run=flag("DRY_RUN", False),
+            signed_commits=flag("SIGNED_COMMITS", True),
             git_user_name=get("GIT_USER_NAME", BOT_NAME),
             git_user_email=get("GIT_USER_EMAIL", BOT_EMAIL),
             assignees=get("PR_ASSIGNEES"),
