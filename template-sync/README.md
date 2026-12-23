@@ -104,7 +104,7 @@ For tests and previews only: `TEMPLATE_URL` (a local template path instead of Gi
 
 pytest, in pre-commit (`python-tests`) and CI:
 
-- `tests/test_template_sync_units.py`: `classify`, the PR body, config validation, ignore rules.
+- `tests/test_template_sync_units.py`: `classify`, the PR body, the metadata contract with `sync-dashboard`, config validation, ignore rules.
 - `tests/test_template_sync_pins.py`: pin normalization, including CRLF, non-UTF-8 files and registry ports.
 - `tests/test_template_sync.py`: the 3-way update against throwaway local git repos: modes, odd file names, line endings, symlinks, ignore files, subdirectories, GitHub Actions output and annotations.
 - `tests/test_template_sync_github.py`: pushing and the PR, with a bare repository as origin and a fake `gh`: forks, skip rules, rejected pushes.

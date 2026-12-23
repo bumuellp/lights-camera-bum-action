@@ -32,6 +32,7 @@ Reusable, production-grade GitHub Actions suite for CI/CD pipelines, container p
 | **[`resolve-hcloud-placement`](resolve-hcloud-placement/)** | Evaluate and resolve optimal available server types and datacenters using waterfall priority. | [Read Docs](resolve-hcloud-placement/README.md) |
 | **[`template-sync`](template-sync/)** | Renovate-style template sync: 3-way update from the latest template release, keeps local changes and Renovate pins, one self-updating PR, auto-merges only safe updates. | [Read Docs](template-sync/README.md) |
 | **[`template-release-check`](template-release-check/)** | Decides whether a template repository needs a release: only commits that change files its children receive count (no Renovate, `docs:` or ignored files). | [Read Docs](template-release-check/README.md) |
+| **[`sync-dashboard`](sync-dashboard/)** | One issue listing every repository's template sync status with "sync now" checkboxes; starts all syncs after a template release. | [Read Docs](sync-dashboard/README.md) |
 
 
 ---

@@ -1,5 +1,6 @@
 """Unit tests for template-sync's pure parts: classification, PR body, config, ignore rules."""
 
+import importlib.util
 import sys
 from pathlib import Path
 
@@ -83,6 +84,19 @@ def test_meta_comment_round_trips():
     }
     assert parse_meta("no marker") == {}
     assert parse_meta("<!-- template-sync: {broken -->") == {}
+
+
+def test_the_dashboard_reads_what_the_sync_writes():
+    """Contract between template-sync (writer) and sync-dashboard (reader)."""
+    spec = importlib.util.spec_from_file_location(
+        "dashboard", ACTION_ROOT / "sync-dashboard" / "dashboard.py"
+    )
+    dashboard = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault("dashboard", dashboard)  # dataclasses look their module up there
+    spec.loader.exec_module(dashboard)
+    o = outcome(changes=changes(conflicts=["c"], not_applied=["n", "m"]), deleted_lines=7)
+    meta = dashboard.parse_meta(render_body(o, "needs-review", ["x"]))
+    assert (meta["conflicts"], meta["not_applied"], meta["deleted_lines"]) == (1, 2, 7)
 
 
 # config

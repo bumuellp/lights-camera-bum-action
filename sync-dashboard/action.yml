@@ -1,0 +1,41 @@
+---
+name: Template Sync Dashboard
+description: >-
+  One issue listing every repository that syncs from your templates, with
+  "sync now" checkboxes, like Renovate's Dependency Dashboard. Also starts the
+  sync in all repositories (mode: dispatch), e.g. on a template release.
+
+inputs:
+  token:
+    description: PAT or GitHub App token with read access to the repositories, issues:write here, actions:write on them.
+    required: true
+  mode:
+    description: render | checkbox | dispatch
+    required: false
+    default: render
+  owner:
+    description: Account whose repositories are listed.
+    required: false
+    default: ${{ github.repository_owner }}
+  templates:
+    description: Comma-separated template repositories (owner/name).
+    required: true
+  allowed-actor:
+    description: Only this user's checkbox ticks start syncs.
+    required: false
+    default: ${{ github.repository_owner }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run dashboard
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        MODE: ${{ inputs.mode }}
+        OWNER: ${{ inputs.owner }}
+        TEMPLATES: ${{ inputs.templates }}
+        ALLOWED_ACTOR: ${{ inputs.allowed-actor }}
+      run: |
+        python3 "${GITHUB_ACTION_PATH}/dashboard.py" "${MODE}" \
+          --owner "${OWNER}" --templates "${TEMPLATES}" --allowed-actor "${ALLOWED_ACTOR}"
