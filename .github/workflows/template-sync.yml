@@ -74,7 +74,7 @@ jobs:
 
       # Pinned to the feat/template-sync commit that adds it. TODO: re-pin to the release that ships it.
       - name: Sync from Upstream Template
-        uses: bumuellp/lights-camera-bum-action/template-sync@9b4ee94f6860b93701e9bc25404e8a9bdf3068d8
+        uses: bumuellp/lights-camera-bum-action/template-sync@c16af1f7115f93ed3809f3e9ff8d21459616ade3
         with:
           token: ${{ steps.app.outputs.token || secrets.token }}
           source-repo: ${{ inputs.source-repo }}
