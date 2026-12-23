@@ -169,3 +169,65 @@ jobs:
     with:
       node-version: '24'
       workspaces: tests/fixtures/node-app
+
+  test-template-sync-negative:
+    name: Test template-sync missing token validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Run template-sync without a token (expect failure)
+        id: sync_step
+        continue-on-error: true
+        uses: ./template-sync
+        with:
+          token: ''
+          source-repo: bumuellp/boilerbum
+          dry-run: 'true'
+
+      - name: Verify action failed validation
+        shell: bash
+        env:
+          STEP_OUTCOME: ${{ steps.sync_step.outcome }}
+        run: |
+          if [ "$STEP_OUTCOME" != "failure" ]; then
+            echo "FAILED: Expected template-sync to fail without a token!"
+            exit 1
+          fi
+          echo "PASS: Action correctly rejected a missing token."
+
+  # Uses the live bumuellp/boilerbum template: a failure here can come from a boilerbum change, not this PR.
+  test-template-sync-dry-run:
+    name: Test template-sync dry run against a real template
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run template-sync (dry run)
+        id: sync
+        uses: ./template-sync
+        with:
+          token: ${{ github.token }}
+          source-repo: bumuellp/boilerbum
+          base-branch: main
+          dry-run: 'true'
+
+      - name: Verify dry-run output
+        shell: bash
+        env:
+          STATUS: ${{ steps.sync.outputs.status }}
+          CLASSIFICATION: ${{ steps.sync.outputs.classification }}
+          TEMPLATE_REF: ${{ steps.sync.outputs.template-ref }}
+        run: |
+          if [ "$STATUS" != "dry-run" ] || [ -z "$TEMPLATE_REF" ] || [[ ! "$CLASSIFICATION" =~ ^(auto|needs-review)$ ]]; then
+            echo "FAILED: unexpected status '$STATUS' / classification '$CLASSIFICATION' / template-ref '$TEMPLATE_REF'"
+            exit 1
+          fi
+          echo "PASS: dry run synced to $TEMPLATE_REF"
