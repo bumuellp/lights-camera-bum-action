@@ -60,9 +60,18 @@ cat '{tar_path}'
 """)
     mock_curl.chmod(0o755)
 
+    # The system tools without bats, so the test also passes where bats is installed.
+    system_bin = tmp_path / "system-bin"
+    system_bin.mkdir()
+    for directory in ("/usr/bin", "/bin"):
+        for tool in Path(directory).iterdir():
+            link = system_bin / tool.name
+            if tool.name != "bats" and not os.path.lexists(link):
+                link.symlink_to(tool)
+
     env = {
         "HOME": str(home_dir),
-        "PATH": f"{mock_bin}:/usr/bin:/bin",
+        "PATH": f"{mock_bin}:{system_bin}",
         "GITHUB_PATH": str(github_path_file),
         "BATS_VERSION": "v1.13.0",
     }
