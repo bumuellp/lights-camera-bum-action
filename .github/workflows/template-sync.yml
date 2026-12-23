@@ -50,9 +50,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # TODO: pin by SHA (like the other internal actions) once a release contains template-sync
+      # Pinned to the feat/template-sync commit that adds it. TODO: re-pin to the release that ships it.
       - name: Sync from Upstream Template
-        uses: bumuellp/lights-camera-bum-action/template-sync@main
+        uses: bumuellp/lights-camera-bum-action/template-sync@9b4ee94f6860b93701e9bc25404e8a9bdf3068d8
         with:
           token: ${{ secrets.token }}
           source-repo: ${{ inputs.source-repo }}

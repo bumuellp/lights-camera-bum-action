@@ -55,11 +55,11 @@ jobs:
       # Skip releases children would get nothing from: only ignored files, Renovate pin
       # bumps (children keep their own pins) or docs: commits. A manual force-bump releases whenever
       # there are commits since the last tag.
-      # TODO: pin by SHA (like the other internal actions) once a release contains template-release-check
+      # Pinned to the feat/template-sync commit that adds it. TODO: re-pin to the release that ships it.
       - name: Check for Changes Children Receive
         id: check
         if: steps.bump.outputs.has-changes == 'true'
-        uses: bumuellp/lights-camera-bum-action/template-release-check@main
+        uses: bumuellp/lights-camera-bum-action/template-release-check@9b4ee94f6860b93701e9bc25404e8a9bdf3068d8
         with:
           previous-version: ${{ steps.bump.outputs.previous-version }}
 
@@ -87,10 +87,10 @@ jobs:
             echo "::notice::No token; children pick up ${VERSION} on their weekly sync."
           fi
 
-      # TODO: pin by SHA (like the other internal actions) once a release contains sync-dashboard
+      # Pinned to the feat/template-sync commit that adds it. TODO: re-pin to the release that ships it.
       - name: Start Sync in All Child Repositories
         if: steps.token.outputs.present == 'true'
-        uses: bumuellp/lights-camera-bum-action/sync-dashboard@main
+        uses: bumuellp/lights-camera-bum-action/sync-dashboard@9b4ee94f6860b93701e9bc25404e8a9bdf3068d8
         with:
           token: ${{ secrets.token }}
           mode: dispatch
