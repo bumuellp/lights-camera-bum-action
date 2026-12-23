@@ -107,6 +107,7 @@ def test_config_defaults_and_empty_values():
     cfg = Config.from_env({"SOURCE_REPO": "o/t", "AUTOMERGE": "", "MAX_DELETED_LINES": ""})
     assert cfg.template_url == "https://github.com/o/t.git"
     assert (cfg.automerge, cfg.max_deleted_lines, cfg.dry_run) == (True, 50, False)
+    assert cfg.signed_commits is True
 
 
 def test_config_booleans_ignore_case():
@@ -119,6 +120,7 @@ def test_config_booleans_ignore_case():
     [
         {},
         {"SOURCE_REPO": "o/t", "AUTOMERGE": "yes"},
+        {"SOURCE_REPO": "o/t", "SIGNED_COMMITS": "no"},
         {"SOURCE_REPO": "o/t", "MAX_DELETED_LINES": "fifty"},
         {"SOURCE_REPO": "o/t", "MAX_DELETED_LINES": "-1"},
     ],

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import os
 from pathlib import Path
+from urllib.parse import quote
 
-from commands import gh, run, warn
+from commands import SyncError, gh, run, warn
 from report import parse_meta
 
 LABELS = (
@@ -16,11 +19,73 @@ LABELS = (
 )
 SUPERSEDED = "sync:superseded"
 
+CREATE_COMMIT = """
+mutation($input: CreateCommitOnBranchInput!) {
+  createCommitOnBranch(input: $input) { commit { oid } }
+}
+"""
+
 
 class GitHub:
     def __init__(self, base_branch: str, pr_branch: str):
         self.base = base_branch
         self.head = pr_branch
+        self._repo = ""
+
+    def repo(self) -> str:
+        """owner/name of this repository."""
+        if not self._repo:
+            self._repo = (
+                os.environ.get("GITHUB_REPOSITORY")
+                or gh("repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner").strip()
+            )
+        return self._repo
+
+    def _ref_path(self, branch: str) -> str:
+        return f"repos/{self.repo()}/git/refs/heads/{quote(branch, safe='/')}"
+
+    def create_branch(self, branch: str, sha: str) -> None:
+        """Fails if the branch exists already."""
+        gh(
+            "api", "--method", "POST", f"repos/{self.repo()}/git/refs",
+            "-f", f"ref=refs/heads/{branch}", "-f", f"sha={sha}", "--silent",
+        )  # fmt: skip
+
+    def delete_branch(self, branch: str) -> None:
+        if run(["gh", "api", "--method", "DELETE", self._ref_path(branch)], check=False).returncode:
+            warn(f"Could not delete branch {branch}; delete it by hand.")
+
+    def commit_on_branch(
+        self,
+        branch: str,
+        expected_head: str,
+        message: str,
+        additions: list[tuple[str, bytes]],
+        deletions: list[str],
+    ) -> str:
+        """A commit on top of `branch`, which must still be at `expected_head`. GitHub
+        creates it, so it is signed by GitHub ("Verified"). Returns its SHA."""
+        headline, _, body = message.partition("\n")
+        variables = {
+            "input": {
+                "branch": {"repositoryNameWithOwner": self.repo(), "branchName": branch},
+                "expectedHeadOid": expected_head,
+                "message": {"headline": headline, "body": body.strip()},
+                "fileChanges": {
+                    "additions": [
+                        {"path": path, "contents": base64.b64encode(data).decode("ascii")}
+                        for path, data in additions
+                    ],
+                    "deletions": [{"path": path} for path in deletions],
+                },
+            }
+        }
+        request = json.dumps({"query": CREATE_COMMIT, "variables": variables}).encode()
+        out = gh("api", "graphql", "--input", "-", stdin=request)
+        try:
+            return json.loads(out)["data"]["createCommitOnBranch"]["commit"]["oid"]
+        except (ValueError, KeyError, TypeError):
+            raise SyncError(f"GitHub did not create the sync commit: {out.strip()[:500]}") from None
 
     def _prs(self, state: str, fields: str, limit: str = "30") -> list[dict]:
         # --head matches the branch name of any fork too: only PRs from this repository count,

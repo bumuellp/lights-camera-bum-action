@@ -29,11 +29,13 @@ def error(msg: str) -> None:
         log(f"ERROR: {msg}")
 
 
-def run(cmd: list[str], check: bool = True, binary: bool = False) -> subprocess.CompletedProcess:
+def run(
+    cmd: list[str], check: bool = True, binary: bool = False, stdin: bytes | None = None
+) -> subprocess.CompletedProcess:
     """Run a command. Output is decoded here rather than with text=True: that would
     translate CR LF and use the machine's locale, which can mangle file names.
     surrogateescape keeps any byte, and os functions turn it back into the same bytes."""
-    proc = subprocess.run(cmd, capture_output=True)
+    proc = subprocess.run(cmd, capture_output=True, input=stdin)
     proc.stderr = proc.stderr.decode("utf-8", "replace")
     if check and proc.returncode != 0:
         raise SyncError(f"{' '.join(cmd[:3])} … failed: {proc.stderr.strip()}")
@@ -54,8 +56,8 @@ def git_bytes(*args: str) -> bytes:
     return run(["git", *args], binary=True).stdout
 
 
-def gh(*args: str, check: bool = True) -> str:
-    return run(["gh", *args], check=check).stdout
+def gh(*args: str, check: bool = True, stdin: bytes | None = None) -> str:
+    return run(["gh", *args], check=check, stdin=stdin).stdout
 
 
 def verify(rev: str) -> str:

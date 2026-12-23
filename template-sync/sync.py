@@ -10,6 +10,8 @@ How it differs from a plain "pull the template" sync:
     release that only moves pins produces no PR at all.
   * One fixed PR branch, updated in place; never force-pushed over commits
     somebody else added while its PR is open.
+  * The sync commit is created through the GitHub API, so GitHub signs it and
+    repositories that require signed commits can merge it.
   * Closing a sync PR without merging skips that template version (github.py).
   * Every PR is classified (report.py): "sync:auto" (safe, may auto-merge) or
     "sync:needs-review" (conflicts, deletions, guessed baseline, ...).
@@ -22,6 +24,7 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
 import stat
 import sys
 import tempfile
@@ -43,7 +46,7 @@ from commands import (  # noqa: E402
     warn,
     write_output,
 )
-from config import IGNORE_FILE, STATE_FILE, Config  # noqa: E402
+from config import IGNORE_FILE, STATE_FILE, TRAILER, Config  # noqa: E402
 from github import GitHub  # noqa: E402
 from ignore import excludes, read_patterns  # noqa: E402
 from report import Changes, Outcome, classify, render_body  # noqa: E402
@@ -52,6 +55,7 @@ SEMVER = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 PIN_FILES = re.compile(r"(\.ya?ml|\.tftpl|Dockerfile[^/]*|\.dockerfile)$")
 LINK_OR_SUBMODULE = ("120000", "160000")
 EXECUTABLE, REGULAR = "100755", "100644"
+FILE_MODES = (REGULAR, EXECUTABLE)
 
 
 class NotRegular(Exception):
@@ -382,29 +386,129 @@ class TemplateSync:
         """Push the sync branch. False if it must be left alone."""
         branch = f"refs/heads/{self.cfg.pr_branch}"
         remote_sha = git("ls-remote", "origin", branch).split("\t", 1)[0].strip()
-        if not remote_sha:
-            git("push", "--quiet", f"--force-with-lease={branch}:", "origin", f"HEAD:{branch}")
-            return True
-        git("fetch", "--quiet", "origin", f"+{branch}:refs/remotes/origin/{self.cfg.pr_branch}")
-        # --no-merges: GitHub's "Update branch" merge commit doesn't count as someone's edit.
-        authors = git("log", "--no-merges", "--format=%ae", f"{self.base_rev}..{remote_sha}")
-        others = [a for a in authors.splitlines() if a != self.cfg.git_user_email]
-        if others and self.github.open_pr_number():
-            return False
-        same_tree = git("rev-parse", f"{remote_sha}^{{tree}}") == git("rev-parse", "HEAD^{tree}")
-        same_parent = git("rev-parse", f"{remote_sha}^") == git("rev-parse", "HEAD^")
-        if same_tree and same_parent:
-            log(f"branch {self.cfg.pr_branch} is already up to date")
-            return True
-        # The lease fails instead of overwriting a commit pushed since we looked.
-        git(
-            "push",
-            "--quiet",
-            f"--force-with-lease={branch}:{remote_sha}",
-            "origin",
-            f"HEAD:{branch}",
-        )
+        if remote_sha:
+            git("fetch", "--quiet", "origin", f"+{branch}:refs/remotes/origin/{self.cfg.pr_branch}")
+            if self.has_foreign_commits(remote_sha) and self.github.open_pr_number():
+                return False
+            same_tree = git("rev-parse", f"{remote_sha}^{{tree}}") == git(
+                "rev-parse", "HEAD^{tree}"
+            )
+            same_parent = git("rev-parse", f"{remote_sha}^") == git("rev-parse", "HEAD^")
+            # A commit from a sync version before signed commits (no trailer) is replaced once,
+            # so its PR can merge where signed commits are required.
+            current = not self.cfg.signed_commits or self.trailer(remote_sha)
+            if same_tree and same_parent and current:
+                log(f"branch {self.cfg.pr_branch} is already up to date")
+                return True
+        if not (self.cfg.signed_commits and self.push_signed(remote_sha)):
+            # The lease fails instead of overwriting a commit pushed since we looked
+            # (or, with no remote_sha, a branch created since we looked).
+            git(
+                "push", "--quiet", f"--force-with-lease={branch}:{remote_sha}",
+                "origin", f"HEAD:{branch}",
+            )  # fmt: skip
         return True
+
+    @staticmethod
+    def trailer(rev: str) -> str:
+        fmt = f"%(trailers:key={TRAILER},valueonly,separator=%x2C)"
+        return git("log", "-1", f"--format={fmt}", rev).strip()
+
+    def has_foreign_commits(self, remote_sha: str) -> bool:
+        """Commits on the remote sync branch that the sync didn't make. Its own carry the
+        trailer (API commits are authored by the token's account) or, from git pushes,
+        the configured author email. --no-merges: GitHub's "Update branch" merge commit
+        doesn't count as someone's edit."""
+        out = git(
+            "log", "--no-merges", "-z",
+            f"--format=%ae%n%(trailers:key={TRAILER},valueonly,separator=%x2C)",
+            f"{self.base_rev}..{remote_sha}",
+        )  # fmt: skip
+        for entry in filter(None, out.split("\0")):
+            email, _, trailer = entry.strip("\n").partition("\n")
+            if email != self.cfg.git_user_email and trailer.strip() != self.cfg.source_repo:
+                return True
+        return False
+
+    def api_changes(self) -> tuple[list[tuple[str, bytes]], list[str], list[str]]:
+        """The local sync commit as GitHub API file changes: (additions, deletions,
+        problems). The API only writes file contents: it can't set file modes or write
+        symlinks, and its JSON can't carry file names that aren't UTF-8."""
+        additions: list[tuple[str, bytes]] = []
+        deletions: list[str] = []
+        problems: list[str] = []
+        fields = git_bytes("diff-tree", "-r", "-z", "--no-renames", self.base_rev, "HEAD")
+        parts = fields.split(b"\0")
+        for meta, raw_path in zip(parts[0::2], parts[1::2], strict=False):
+            if not meta:
+                continue
+            old_mode, new_mode, _, new_sha, status = meta.lstrip(b":").decode().split(" ")
+            try:
+                path = raw_path.decode("utf-8")
+            except UnicodeDecodeError:
+                problems.append(f"{raw_path.decode('utf-8', 'replace')} (file name not UTF-8)")
+                continue
+            if status == "D" and old_mode in FILE_MODES:
+                deletions.append(path)
+            elif (status == "A" and new_mode == REGULAR) or (
+                status == "M" and old_mode == new_mode and new_mode in FILE_MODES
+            ):
+                additions.append((path, git_bytes("cat-file", "blob", new_sha)))
+            else:
+                problems.append(f"{path} (file mode {old_mode} -> {new_mode})")
+        return additions, deletions, problems
+
+    def push_signed(self, remote_sha: str) -> bool:
+        """Have GitHub create the sync commit, so it is signed, and point the sync branch
+        at it. False if the API can't express the commit: then the caller pushes the
+        local, unsigned one."""
+        cfg, gh_api = self.cfg, self.github
+        additions, deletions, problems = self.api_changes()
+        if not git("for-each-ref", "--contains", self.base_rev, "refs/remotes/origin/").strip():
+            problems.append(f"base commit {self.base_rev[:7]} (not on GitHub yet)")
+        if problems:
+            warn(
+                "Pushing an unsigned sync commit: the GitHub API can't create it because of "
+                f"{', '.join(problems)}. Where signed commits are required, re-sign it by hand."
+            )
+            return False
+        # A new sync branch is built in place. An existing one (its PR may be open) never
+        # points at the base commit, which GitHub would take as "merged": the commit is
+        # made on a short-lived branch and then pushed with a lease, which keeps the signature.
+        work = (
+            cfg.pr_branch if not remote_sha else f"{cfg.pr_branch}-signing-{secrets.token_hex(4)}"
+        )
+        gh_api.create_branch(work, self.base_rev)
+        done = False
+        try:
+            message = git("log", "-1", "--format=%B", "HEAD")
+            oid = gh_api.commit_on_branch(work, self.base_rev, message, additions, deletions)
+            if not self.matches_local_commit(work, oid):
+                warn(
+                    "The commit GitHub created differs from the local one; pushing the "
+                    "local, unsigned commit instead."
+                )
+                return False
+            if remote_sha:
+                git(
+                    "push", "--quiet", f"--force-with-lease=refs/heads/{cfg.pr_branch}:{remote_sha}",
+                    "origin", f"{oid}:refs/heads/{cfg.pr_branch}",
+                )  # fmt: skip
+            done = not remote_sha
+            log(f"pushed commit {oid[:7]}, created and signed by GitHub")
+            return True
+        finally:
+            if not done:
+                gh_api.delete_branch(work)
+
+    def matches_local_commit(self, branch: str, oid: str) -> bool:
+        """GitHub's commit has exactly the local tree, on top of the base commit."""
+        git("fetch", "--quiet", "origin", f"+refs/heads/{branch}:refs/template/signed")
+        return (
+            verify("refs/template/signed") == oid
+            and git("rev-parse", f"{oid}^{{tree}}") == git("rev-parse", "HEAD^{tree}")
+            and git("rev-list", "--parents", "-n", "1", oid).split()[1:] == [self.base_rev]
+        )
 
     # Results
 
@@ -474,6 +578,7 @@ class TemplateSync:
             "-c", f"user.name={cfg.git_user_name}", "-c", f"user.email={cfg.git_user_email}",
             "commit", "--quiet", "--no-verify",
             "-m", title, "-m", f"Template {cfg.source_repo} {o.old_label} -> {o.new_ref}",
+            "-m", f"{TRAILER}: {cfg.source_repo}",
         )  # fmt: skip
 
         if cfg.dry_run:

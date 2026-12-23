@@ -12,6 +12,8 @@ Usually called through the reusable workflow [`template-sync.yml`](../.github/wo
 - **3-way update**: `.templatesync-version` in the child records the last synced template commit. Only the template's changes since then are applied (`git merge-file` per file), so local edits survive and only real overlaps conflict. A plain "copy the template over" sync, such as `-X theirs`, silently overwrites them.
 - **Renovate owns pins**: before comparing, template pins are replaced with the pins the child already has (`uses: …@sha # vX`, `image:`, `FROM`, `# renovate:` values, pre-commit `rev:`; see [`pins.py`](pins.py)). A template release that only moves pins produces no PR.
 - **One PR, updated in place** on the `template-sync` branch, pushed with `--force-with-lease`. While that PR is open and has someone else's commits (e.g. resolved conflicts), the sync leaves the branch alone. GitHub's "Update branch" merge commit doesn't count, so clicking it doesn't freeze the PR.
+- **Signed commits**: GitHub creates the sync commit through its API (GraphQL `createCommitOnBranch`), so it is signed ("Verified") and repositories that require signed commits can merge it. It is authored by the token's account (your user for a PAT, the app for a GitHub App); the sync recognizes its own commits by their `Template-sync:` trailer. An open PR's branch is never reset to the base commit (GitHub would mark the PR merged): the commit is made on a short-lived `template-sync-signing-<hex>` branch and then pushed with the lease, which keeps the signature. The API only writes file contents: a sync that adds an executable file, changes a file mode, writes a symlink or has a non-UTF-8 file name pushes the local, unsigned commit instead, with a warning. So does a commit GitHub created differently from the local one. A sync commit from a version before signed commits (no trailer) is replaced by a signed one on the next run. Other API errors (e.g. a missing permission or a file too large for the API) fail the run instead, so they show up rather than leaving a PR that can't merge.
+  Creating the sync branch (at the base commit, then the commit on it) and the short-lived branch are pushes: workflows that run `on: push` without a branch filter start for them. Exclude `template-sync-signing-*` there, or filter on the branches you need.
 - **Mode changes** the template makes (`chmod +x`) are applied; files that aren't UTF-8 are synced byte for byte without pin rewriting, and line endings (CRLF) are kept.
 - **Not applied** (listed in the PR as "change these by hand", always `sync:needs-review`): symlinks and submodules, binary files changed on both sides, and paths that are (or sit below) a symlink, or where the child has a file instead of a folder or the other way round. Merging records the new template version, so make these changes in the PR before merging.
 - **Close to skip**: closing a sync PR without merging skips that template version; the next release opens a new PR. PRs the sync closes itself (labelled `sync:superseded`) don't count.
@@ -82,7 +84,8 @@ For tests and previews only: `TEMPLATE_URL` (a local template path instead of Gi
 | **`max-deleted-lines`** | No | `'50'` | More removed lines need review. |
 | **`assignees`** | No | `''` | PR assignees. |
 | **`dry-run`** | No | `'false'` | Compute and print the PR without pushing. |
-| **`git-user-name`** / **`git-user-email`** | No | `github-actions[bot]` | Commit author; commits by anyone else on the PR branch stop updates while its PR is open. |
+| **`signed-commits`** | No | `'true'` | Create the sync commit through the GitHub API, signed by GitHub. `'false'` pushes the local commit. |
+| **`git-user-name`** / **`git-user-email`** | No | `github-actions[bot]` | Author of the local commit, pushed when signing is off or not possible. Commits by anyone else on the PR branch stop updates while its PR is open. |
 
 ## 📤 Outputs
 
@@ -113,6 +116,6 @@ pytest, in pre-commit (`python-tests`) and CI:
 - `tests/test_template_sync_units.py`: `classify`, the PR body, the metadata contract with `sync-dashboard`, config validation, ignore rules.
 - `tests/test_template_sync_pins.py`: pin normalization, including CRLF, non-UTF-8 files and registry ports.
 - `tests/test_template_sync.py`: the 3-way update against throwaway local git repos: modes, odd file names, line endings, symlinks, ignore files, subdirectories, GitHub Actions output and annotations.
-- `tests/test_template_sync_github.py`: pushing and the PR, with a bare repository as origin and a fake `gh`: forks, skip rules, rejected pushes.
+- `tests/test_template_sync_github.py`: pushing and the PR, with a bare repository as origin and a fake `gh` that also emulates the refs API and `createCommitOnBranch`: forks, skip rules, rejected pushes, signed commits and their fallbacks.
 
 Shared fixtures: `tests/template_sync_support.py`.
