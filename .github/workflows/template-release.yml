@@ -71,7 +71,7 @@ jobs:
       - name: Check for Changes Children Receive
         id: check
         if: steps.bump.outputs.has-changes == 'true'
-        uses: bumuellp/lights-camera-bum-action/template-release-check@9b4ee94f6860b93701e9bc25404e8a9bdf3068d8
+        uses: bumuellp/lights-camera-bum-action/template-release-check@957a6b38744361b5c43ce7ad54b254ba6544101d
         with:
           previous-version: ${{ steps.bump.outputs.previous-version }}
 
@@ -115,7 +115,7 @@ jobs:
       # Pinned to the feat/template-sync commit that adds it. TODO: re-pin to the release that ships it.
       - name: Start Sync in All Child Repositories
         if: steps.token.outputs.present == 'true'
-        uses: bumuellp/lights-camera-bum-action/sync-dashboard@9b4ee94f6860b93701e9bc25404e8a9bdf3068d8
+        uses: bumuellp/lights-camera-bum-action/sync-dashboard@957a6b38744361b5c43ce7ad54b254ba6544101d
         with:
           token: ${{ steps.app.outputs.token || secrets.token }}
           mode: dispatch
