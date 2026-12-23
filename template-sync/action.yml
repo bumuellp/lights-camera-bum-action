@@ -1,0 +1,105 @@
+---
+name: Template Sync
+description: >-
+  Renovate-style template sync: applies only the template's changes since the
+  last synced release (3-way), keeps this repository's version pins, updates one
+  PR in place and auto-merges only safe updates.
+
+inputs:
+  token:
+    description: >-
+      Token that can push workflow files and open PRs (PAT or GitHub App token).
+      GITHUB_TOKEN cannot change workflow files and its PRs do not trigger CI.
+    required: true
+  source-repo:
+    description: Template repository (owner/name).
+    required: true
+  source-ref:
+    description: Template tag or branch to sync. Empty means the latest semver release tag.
+    required: false
+    default: ""
+  base-branch:
+    description: Branch the PR targets.
+    required: false
+    # schedule events carry no repository payload; their ref is the default branch
+    default: ${{ github.event.repository.default_branch || github.ref_name }}
+  pr-branch:
+    description: Fixed branch used for the sync PR.
+    required: false
+    default: template-sync
+  automerge:
+    description: Enable auto-merge (squash) for PRs classified as safe (sync:auto).
+    required: false
+    default: "true"
+  automerge-on-merged:
+    description: Treat clean 3-way merges with local changes as safe too.
+    required: false
+    default: "false"
+  max-deleted-lines:
+    description: PRs that remove more lines than this need review.
+    required: false
+    default: "50"
+  assignees:
+    description: Optional PR assignees (comma separated).
+    required: false
+    default: ""
+  dry-run:
+    description: Compute and print the PR without pushing.
+    required: false
+    default: "false"
+  git-user-name:
+    description: Commit author name. Commits by anyone else on the PR branch stop further updates.
+    required: false
+    default: github-actions[bot]
+  git-user-email:
+    description: Commit author email.
+    required: false
+    default: 41898282+github-actions[bot]@users.noreply.github.com
+
+outputs:
+  status:
+    description: up-to-date | no-changes | opened | updated | skipped-human-edits | skipped-closed | dry-run
+    value: ${{ steps.sync.outputs.status }}
+  classification:
+    description: auto | needs-review | none
+    value: ${{ steps.sync.outputs.classification }}
+  pr-number:
+    description: Number of the sync PR, if any.
+    value: ${{ steps.sync.outputs.pr_number }}
+  template-ref:
+    description: Template version synced to.
+    value: ${{ steps.sync.outputs.template_ref }}
+
+runs:
+  using: composite
+  steps:
+    - name: Sync template
+      id: sync
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        SOURCE_REPO: ${{ inputs.source-repo }}
+        SOURCE_REF: ${{ inputs.source-ref }}
+        BASE_BRANCH: ${{ inputs.base-branch }}
+        PR_BRANCH: ${{ inputs.pr-branch }}
+        AUTOMERGE: ${{ inputs.automerge }}
+        AUTOMERGE_ON_MERGED: ${{ inputs.automerge-on-merged }}
+        MAX_DELETED_LINES: ${{ inputs.max-deleted-lines }}
+        PR_ASSIGNEES: ${{ inputs.assignees }}
+        DRY_RUN: ${{ inputs.dry-run }}
+        GIT_USER_NAME: ${{ inputs.git-user-name }}
+        GIT_USER_EMAIL: ${{ inputs.git-user-email }}
+      run: |
+        if [[ -z "${GH_TOKEN}" ]]; then
+          echo "::error::No token. Add a PAT_TEMPLATE_SYNC secret (or GitHub App token) that may push workflow files; GITHUB_TOKEN cannot."
+          exit 1
+        fi
+        basic="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n')"
+        echo "::add-mask::${basic}"
+        # Auth only for sync.py's git calls, via environment (nothing written to .git/config).
+        # The empty first value resets any header actions/checkout persisted, so exactly one
+        # Authorization header is sent.
+        export GIT_CONFIG_COUNT=2
+        export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0=
+        export GIT_CONFIG_KEY_1=http.https://github.com/.extraheader GIT_CONFIG_VALUE_1="AUTHORIZATION: basic ${basic}"
+        python3 "${GITHUB_ACTION_PATH}/sync.py"

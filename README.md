@@ -30,6 +30,7 @@ Reusable, production-grade GitHub Actions suite for CI/CD pipelines, container p
 | **[`setup-bats`](setup-bats/)** | Download, cache, and add the `bats-core` Bash testing framework CLI to PATH. | [Read Docs](setup-bats/README.md) |
 | **[`rotate-hcloud-snapshots`](rotate-hcloud-snapshots/)** | Prune older Hetzner Cloud snapshots matching a label selector to maintain target retention. | [Read Docs](rotate-hcloud-snapshots/README.md) |
 | **[`resolve-hcloud-placement`](resolve-hcloud-placement/)** | Evaluate and resolve optimal available server types and datacenters using waterfall priority. | [Read Docs](resolve-hcloud-placement/README.md) |
+| **[`template-sync`](template-sync/)** | Renovate-style template sync: 3-way update from the latest template release, keeps local changes and Renovate pins, one self-updating PR, auto-merges only safe updates. | [Read Docs](template-sync/README.md) |
 
 
 ---
