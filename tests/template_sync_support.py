@@ -15,19 +15,68 @@ from pathlib import Path
 ACTION_ROOT = Path(__file__).resolve().parent.parent
 SYNC = [sys.executable, str(ACTION_ROOT / "template-sync" / "sync.py")]
 
-FAKE_GH = '''\
+FAKE_GH = r'''
 """Fake GitHub CLI: logs every call to $FAKE_GH/calls and answers `pr list` from
 open.json / closed.json there (lists of PRs as gh's --json prints them).
-`pr create` adds PR 7 to open.json."""
+`pr create` adds PR 7 to open.json.
+
+The git refs API and GraphQL createCommitOnBranch work on the bare repository
+$FAKE_ORIGIN like GitHub's: commits are authored by the token's account, files that
+exist keep their mode and new files are 100644. FAKE_GH_GRAPHQL_FAIL=1 makes the
+mutation fail; FAKE_GH_DROP_MODES=1 writes every file as 100644."""
+import base64
 import json
 import os
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 state = Path(os.environ["FAKE_GH"])
 args = sys.argv[1:]
 with open(state / "calls", "a", encoding="utf-8") as fh:
-    fh.write(" ".join(args) + "\\n")
+    fh.write(" ".join(args) + "\n")
+
+
+def git(*cmd, data=None, env=None):
+    proc = subprocess.run(
+        ["git", "-C", os.environ["FAKE_ORIGIN"], *cmd],
+        input=data, capture_output=True, env={**os.environ, **(env or {})},
+    )
+    if proc.returncode:
+        sys.exit(f"gh: {proc.stderr.decode().strip()}")
+    return proc.stdout.decode().strip()
+
+
+def create_commit(inp):
+    if os.environ.get("FAKE_GH_GRAPHQL_FAIL"):
+        sys.exit("GraphQL: Resource not accessible by integration (createCommitOnBranch)")
+    ref = "refs/heads/" + inp["branch"]["branchName"]
+    head = git("rev-parse", "--verify", ref)
+    if head != inp["expectedHeadOid"]:
+        sys.exit(f"GraphQL: Expected branch to point to {inp['expectedHeadOid']} but it did not")
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {"GIT_INDEX_FILE": os.path.join(tmp, "index")}
+        git("read-tree", head, env=env)
+        for add in inp["fileChanges"]["additions"]:
+            blob = git("hash-object", "-w", "--stdin", data=base64.b64decode(add["contents"]))
+            entry = git("ls-tree", head, "--", add["path"])
+            keep = entry and not os.environ.get("FAKE_GH_DROP_MODES")
+            mode = entry.split(" ")[0] if keep else "100644"
+            git("update-index", "--add", "--cacheinfo", f"{mode},{blob},{add['path']}", env=env)
+        for gone in inp["fileChanges"]["deletions"]:
+            git("update-index", "--force-remove", "--", gone["path"], env=env)
+        tree = git("write-tree", env=env)
+    message = inp["message"]["headline"] + "\n\n" + inp["message"]["body"]
+    who = {
+        "GIT_AUTHOR_NAME": "token-user", "GIT_AUTHOR_EMAIL": "token-user@example.com",
+        "GIT_COMMITTER_NAME": "GitHub", "GIT_COMMITTER_EMAIL": "noreply@github.com",
+    }
+    commit = git("commit-tree", tree, "-p", head, "-m", message, env=who)
+    git("update-ref", ref, commit, head)
+    return {"data": {"createCommitOnBranch": {"commit": {"oid": commit}}}}
+
+
 if args[:2] == ["pr", "list"]:
     closed = "--state" in args and args[args.index("--state") + 1] == "closed"
     sys.stdout.write((state / ("closed.json" if closed else "open.json")).read_text())
@@ -35,6 +84,15 @@ elif args[:2] == ["pr", "create"]:
     prs = json.loads((state / "open.json").read_text())
     (state / "open.json").write_text(json.dumps(prs + [{"number": 7, "isCrossRepository": False}]))
     print("https://github.com/owner/child/pull/7")
+elif args[:2] == ["repo", "view"]:
+    print("owner/child")
+elif args[:2] == ["api", "graphql"]:
+    print(json.dumps(create_commit(json.load(sys.stdin)["variables"]["input"])))
+elif args[:3] == ["api", "--method", "POST"]:
+    fields = dict(a.split("=", 1) for a in args if a.startswith(("ref=", "sha=")))
+    git("update-ref", fields["ref"], fields["sha"], "0" * 40)  # fails if it exists
+elif args[:3] == ["api", "--method", "DELETE"]:
+    git("update-ref", "-d", "refs/heads/" + args[3].split("/git/refs/heads/", 1)[1])
 '''
 
 CI_YML = """\
@@ -180,7 +238,11 @@ class Repos:
         gh = bin_dir / "gh"
         gh.write_text(f"#!{sys.executable}\n{FAKE_GH}")
         gh.chmod(0o755)
-        self.env |= {"FAKE_GH": str(self.fake), "PATH": f"{bin_dir}{os.pathsep}{self.env['PATH']}"}
+        self.env |= {
+            "FAKE_GH": str(self.fake),
+            "FAKE_ORIGIN": str(self.origin),
+            "PATH": f"{bin_dir}{os.pathsep}{self.env['PATH']}",
+        }
 
     def set_open_prs(self, *prs: tuple[int, bool]) -> None:
         """Open PRs on the sync branch as (number, from a fork)."""
