@@ -51,6 +51,19 @@ Add `if: github.event_name != 'issues' || contains(github.event.issue.body, '- [
 
 The token needs read access to the repositories (contents, pull requests, actions, and **variables** for the auto-merge column), issues write access in the dashboard repository, and actions write access in the synced repositories.
 
+**GitHub App**: create the token in a step before this one and pass it as `token`:
+
+```yaml
+      - id: app
+        uses: actions/create-github-app-token@<sha> # v3
+        with:
+          client-id: ${{ vars.TEMPLATE_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.TEMPLATE_SYNC_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }} # all repositories the app is installed on
+```
+
+Leave out the `permission-*` inputs: `create-github-app-token` cannot request the variables permission, and without any the token gets exactly what the app was granted. Install the app on every synced repository and on the dashboard repository.
+
 For `mode: dispatch` in public template repositories (the fan-out in `template-release.yml`), prefer a separate token with only actions write and metadata read on the child repositories, rather than the sync PAT. Failed dispatches (e.g. a sync workflow GitHub disabled after 60 days) only warn, and private repositories are never named in the log.
 
 ---

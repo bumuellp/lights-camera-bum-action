@@ -13,9 +13,21 @@ name: Template Release
         required: false
         type: string
         default: 'auto'
+      app-client-id:
+        description: >-
+          Client ID of a GitHub App for the fan-out, instead of the token secret (pass
+          app-private-key too). Empty: use the token secret.
+        required: false
+        type: string
+        default: ''
     secrets:
       token:
-        description: 'PAT that may run workflows in the child repositories. Without it, no fan-out.'
+        description: >-
+          PAT that may run workflows in the child repositories. Without it (and without an app),
+          no fan-out: children pick up the release on their weekly sync.
+        required: false
+      app-private-key:
+        description: 'Private key of the GitHub App given in app-client-id.'
         required: false
     outputs:
       version:
@@ -76,11 +88,24 @@ jobs:
           echo "version=${NEXT_VERSION}" >>"${GITHUB_OUTPUT}"
 
       # A release created with GITHUB_TOKEN triggers no other workflow, so fan out here.
+      # With an app: a token for this run only, for all its installed repositories, that can
+      # only read them and start workflows.
+      - name: Create GitHub App Token
+        id: app
+        if: steps.release.outputs.version != '' && inputs.app-client-id != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.app-private-key }}
+          owner: ${{ github.repository_owner }}
+          permission-actions: write
+          permission-contents: read
+
       - name: Check for Fan-out Token
         id: token
         if: steps.release.outputs.version != ''
         env:
-          TOKEN: ${{ secrets.token }}
+          TOKEN: ${{ steps.app.outputs.token || secrets.token }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           if [[ -n "${TOKEN}" ]]; then echo "present=true" >>"${GITHUB_OUTPUT}"; else
@@ -92,6 +117,6 @@ jobs:
         if: steps.token.outputs.present == 'true'
         uses: bumuellp/lights-camera-bum-action/sync-dashboard@9b4ee94f6860b93701e9bc25404e8a9bdf3068d8
         with:
-          token: ${{ secrets.token }}
+          token: ${{ steps.app.outputs.token || secrets.token }}
           mode: dispatch
           templates: ${{ github.repository }}

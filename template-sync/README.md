@@ -43,11 +43,17 @@ jobs:
     with:
       source-repo: my-org/my-template
       automerge: ${{ vars.TEMPLATE_SYNC_AUTOMERGE || 'true' }}
+      app-client-id: ${{ vars.TEMPLATE_SYNC_APP_CLIENT_ID }} # empty: use the PAT
     secrets:
       token: ${{ secrets.PAT_TEMPLATE_SYNC }}
+      app-private-key: ${{ secrets.TEMPLATE_SYNC_APP_PRIVATE_KEY }}
 ```
 
 Each child needs a `PAT_TEMPLATE_SYNC` secret: a fine-grained PAT or GitHub App token with contents, pull requests and **workflows** write access. The token only reaches the sync's own `git` calls (through `GIT_CONFIG_*` environment variables, nothing written to `.git/config`), and it replaces any credentials `actions/checkout` persisted. `GITHUB_TOKEN` cannot change workflow files, and PRs it opens don't trigger CI. Turn on **Allow auto-merge** and require a CI check so safe PRs wait for CI. To opt out of auto-merge, set the repository variable `TEMPLATE_SYNC_AUTOMERGE=false` (only `true` and `false` are accepted; anything else fails the sync).
+
+**GitHub App instead of a PAT**: set the repository variable `TEMPLATE_SYNC_APP_CLIENT_ID` and the secret `TEMPLATE_SYNC_APP_PRIVATE_KEY`; the PAT secret is then not needed. Each run creates a one-hour token (`actions/create-github-app-token`) limited to this repository and to contents, pull requests and workflows write, so the app needs at least those permissions and must be installed on the repository. Sync PRs are then opened by `<app>[bot]`: you can approve them yourself, and they still start CI. Without the variable the PAT is used, so repositories created from your template keep working with their own PAT.
+
+`template-release.yml` takes the same two values for its fan-out. Its token is created for all repositories the app is installed on, with only actions write and contents read.
 
 **Resolve conflicts**: `gh pr checkout <n>`, fix the `<<<<<<<` markers and make the "change by hand" edits, commit, push, merge.
 
