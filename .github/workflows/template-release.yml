@@ -1,0 +1,97 @@
+---
+name: Template Release
+
+# Reusable, for template repositories: tag a SemVer release from Conventional
+# Commits since the last tag (only if a commit changes files children receive),
+# then start the template sync in every repository created from this template
+# instead of waiting for their weekly schedule.
+'on':
+  workflow_call:
+    inputs:
+      force-bump:
+        description: "Release level: 'auto', 'patch', 'minor' or 'major'."
+        required: false
+        type: string
+        default: 'auto'
+    secrets:
+      token:
+        description: 'PAT that may run workflows in the child repositories. Without it, no fan-out.'
+        required: false
+    outputs:
+      version:
+        description: 'The released version (empty if nothing was released).'
+        value: ${{ jobs.release.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release & Fan-out
+    # Only in template repositories: a stray copy in a child repository does nothing
+    if: github.event.repository.is_template
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: template-release-${{ github.repository }}
+      cancel-in-progress: false
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Calculate Next Version
+        id: bump
+        uses: bumuellp/lights-camera-bum-action/bump-version@c492c106db70bdf90ca02a1ad39c9470ae817ab9 # v1.20.0
+        with:
+          force-bump: ${{ inputs.force-bump }}
+
+      # Skip releases children would get nothing from: only ignored files, Renovate pin
+      # bumps (children keep their own pins) or docs: commits. A manual force-bump releases whenever
+      # there are commits since the last tag.
+      # TODO: pin by SHA (like the other internal actions) once a release contains template-release-check
+      - name: Check for Changes Children Receive
+        id: check
+        if: steps.bump.outputs.has-changes == 'true'
+        uses: bumuellp/lights-camera-bum-action/template-release-check@main
+        with:
+          previous-version: ${{ steps.bump.outputs.previous-version }}
+
+      - name: Create Release
+        id: release
+        if: >-
+          steps.bump.outputs.has-changes == 'true'
+          && (inputs.force-bump != 'auto' || steps.check.outputs.release == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT_VERSION: ${{ steps.bump.outputs.next-version }}
+        run: |
+          gh release create "${NEXT_VERSION}" --repo "${GITHUB_REPOSITORY}" --target "${GITHUB_SHA}" --generate-notes
+          echo "version=${NEXT_VERSION}" >>"${GITHUB_OUTPUT}"
+
+      # A release created with GITHUB_TOKEN triggers no other workflow, so fan out here.
+      - name: Check for Fan-out Token
+        id: token
+        if: steps.release.outputs.version != ''
+        env:
+          TOKEN: ${{ secrets.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          if [[ -n "${TOKEN}" ]]; then echo "present=true" >>"${GITHUB_OUTPUT}"; else
+            echo "::notice::No token; children pick up ${VERSION} on their weekly sync."
+          fi
+
+      # TODO: pin by SHA (like the other internal actions) once a release contains sync-dashboard
+      - name: Start Sync in All Child Repositories
+        if: steps.token.outputs.present == 'true'
+        uses: bumuellp/lights-camera-bum-action/sync-dashboard@main
+        with:
+          token: ${{ secrets.token }}
+          mode: dispatch
+          templates: ${{ github.repository }}

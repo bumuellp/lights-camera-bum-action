@@ -1,0 +1,61 @@
+---
+name: Template Sync
+
+# Reusable: Renovate-style template sync for repositories created from a template.
+# The caller sets the schedule; see template-sync/README.md.
+'on':
+  workflow_call:
+    inputs:
+      source-repo:
+        description: 'Template repository (owner/name).'
+        required: true
+        type: string
+      source-ref:
+        description: 'Template tag or branch. Empty: latest semver release tag.'
+        required: false
+        type: string
+        default: ''
+      automerge:
+        description: 'Auto-merge PRs classified as safe (sync:auto).'
+        required: false
+        type: string
+        default: 'true'
+      max-deleted-lines:
+        description: 'PRs that remove more lines than this need review.'
+        required: false
+        type: string
+        default: '50'
+    secrets:
+      token:
+        description: 'PAT or GitHub App token that may push workflow files and open PRs.'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Sync with Upstream Template
+    # Never sync the template into itself
+    if: github.repository != inputs.source-repo
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: template-sync-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # TODO: pin by SHA (like the other internal actions) once a release contains template-sync
+      - name: Sync from Upstream Template
+        uses: bumuellp/lights-camera-bum-action/template-sync@main
+        with:
+          token: ${{ secrets.token }}
+          source-repo: ${{ inputs.source-repo }}
+          source-ref: ${{ inputs.source-ref }}
+          automerge: ${{ inputs.automerge }}
+          max-deleted-lines: ${{ inputs.max-deleted-lines }}

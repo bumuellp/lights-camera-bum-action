@@ -94,6 +94,8 @@ Call these with `jobs.<id>.uses: bumuellp/lights-camera-bum-action/.github/workf
 | **`ci.yml`** | Runs `pre-commit` quality gates via the `pre-commit` action. |
 | **`node-ci.yml`** | Installs npm dependencies and runs the `typecheck`, `test` and `build` scripts (optionally `lint` and Playwright) via the `setup-node` action. Complements the `ts-typecheck` / `js-tests` hooks of [`cabumtain-hook`](https://github.com/bumuellp/cabumtain-hook), which skip in CI. |
 | **`deploy-pages.yml`** | Builds a static site and deploys it to GitHub Pages. The build step receives `BASE_PATH` (e.g. `/my-repo`, empty for user pages or custom domains), `SITE_URL` and `SITE_ORIGIN` from `actions/configure-pages`. |
+| **`template-sync.yml`** | Weekly / on-demand template sync for repositories created from a template, via the `template-sync` action. |
+| **`template-release.yml`** | For template repositories: tags a SemVer release from Conventional Commits (`bump-version`) when children would receive something (`template-release-check`), then starts the sync in every child (`sync-dashboard`). |
 | **`deploy-images.yml`**, **`helm-ci.yml`**, **`release-helm-charts.yml`**, **`tofu-test.yml`**, **`ansible-test.yml`** | Container image, Helm, OpenTofu and Ansible pipelines. |
 
 ### Node.js CI and GitHub Pages for an Astro or Vite site
