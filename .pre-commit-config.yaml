@@ -16,6 +16,8 @@ repos:
     rev: 0.31.2
     hooks:
       - id: check-github-actions
+        # The default pattern covers a root action.yml and .github/actions/**; this repo has one action per root folder
+        files: (^|/)action\.ya?ml$
       - id: check-github-workflows
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
