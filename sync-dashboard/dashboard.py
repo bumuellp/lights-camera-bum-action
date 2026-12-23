@@ -37,6 +37,8 @@ SEMVER = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 BOX = re.compile(r"^- \[[xX]\] <!-- sync-now:(?P<repo>[\w.-]+/[\w.-]+) -->", re.MULTILINE)
 REFRESH = re.compile(r"^- \[[xX]\] <!-- refresh -->", re.MULTILINE)
 META = re.compile(r"<!-- template-sync: (?P<json>\{.*?\}) -->")
+# What a PR body may name as its target version: git ref characters only, so it can't inject Markdown
+SAFE_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,99}")
 
 
 def gh(*args: str, check: bool = True) -> str:
@@ -181,6 +183,9 @@ def parse_meta(body: str) -> dict:
             meta[key] = int(raw.get(key, 0))
         except (TypeError, ValueError):
             meta[key] = 0
+    to = raw.get("to")
+    if isinstance(to, str) and SAFE_REF.fullmatch(to):
+        meta["to"] = to
     return meta
 
 
@@ -317,7 +322,8 @@ def line(repo: Repo) -> str:
     if repo.private:
         bits.append("🔒")
     synced = repo.synced_ref or "unknown"
-    target = repo.latest_ref or "no release"
+    # An open PR shows the version it brings, e.g. a branch while testing a template change
+    target = (repo.pr and repo.meta.get("to")) or repo.latest_ref or "no release"
     bits.append(f"`{synced}` → `{target}`" if synced != target else f"`{synced}`")
     if repo.pr:
         bits.append(f"[#{repo.pr['number']}]({repo.pr['url']})")

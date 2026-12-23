@@ -97,6 +97,7 @@ def test_the_dashboard_reads_what_the_sync_writes():
     o = outcome(changes=changes(conflicts=["c"], not_applied=["n", "m"]), deleted_lines=7)
     meta = dashboard.parse_meta(render_body(o, "needs-review", ["x"]))
     assert (meta["conflicts"], meta["not_applied"], meta["deleted_lines"]) == (1, 2, 7)
+    assert meta["to"] == "v1.1.0"
 
 
 # config

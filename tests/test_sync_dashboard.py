@@ -53,7 +53,30 @@ def test_meta_matches_what_sync_sh_writes():
         '<!-- template-sync: {"from":"v1.0.0","to":"v1.1.0","classification":"auto",'
         '"conflicts":1,"deleted_lines":3} -->'
     )
-    assert d.parse_meta(body) == {"conflicts": 1, "not_applied": 0, "deleted_lines": 3}
+    assert d.parse_meta(body) == {
+        "conflicts": 1,
+        "not_applied": 0,
+        "deleted_lines": 3,
+        "to": "v1.1.0",
+    }
+
+
+@pytest.mark.parametrize(
+    "to",
+    ["v1`](http://evil)", "main\n- [x] <!-- sync-now:o/evil -->", "-flag", "", 7, "x" * 101],
+)
+def test_meta_target_must_look_like_a_ref(to):
+    body = "<!-- template-sync: " + json.dumps({"to": to}) + " -->"
+    assert "to" not in d.parse_meta(body)
+
+
+def test_line_shows_the_target_of_an_open_pr():
+    pr = {"number": 22, "url": "u", "statusCheckRollup": []}
+    meta = {"to": "feat/template-sync", "conflicts": 0, "not_applied": 0, "deleted_lines": 0}
+    assert "`unknown` → `feat/template-sync`" in d.line(repo(pr=pr, meta=meta))
+    # Without an open PR the latest release is the target
+    assert "`unknown` → `v1.2.0`" in d.line(repo(latest_ref="v1.2.0", meta=meta))
+    assert "`unknown` → `no release`" in d.line(repo())
 
 
 def test_ticked_boxes_only_at_line_start():
