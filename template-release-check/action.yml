@@ -1,0 +1,30 @@
+---
+name: Template Release Check
+description: >-
+  Decide whether a template repository needs a release: true if a commit since
+  the last release changes a file its children receive (not in
+  .templatesyncignore), ignoring merge, Renovate and docs: commits.
+
+inputs:
+  previous-version:
+    description: >-
+      Last release tag (e.g. bump-version's previous-version). Empty means first release.
+      Needs a checkout with fetch-depth 0: a shallow checkout or a tag that isn't in it fails the step.
+    required: false
+    default: ''
+
+outputs:
+  release:
+    description: "'true' or 'false'."
+    value: ${{ steps.check.outputs.release }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check for changes children receive
+      id: check
+      shell: bash
+      env:
+        PREVIOUS: ${{ inputs.previous-version }}
+      # The code lives with the sync it mirrors (shared ignore-file rules).
+      run: python3 "${GITHUB_ACTION_PATH}/../template-sync/release_check.py"
