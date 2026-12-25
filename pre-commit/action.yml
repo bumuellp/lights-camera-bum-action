@@ -13,7 +13,7 @@ inputs:
     required: false
     default: ''
   cache:
-    description: Whether to cache pre-commit, hook envs, mise tools, and Trivy DB.
+    description: Whether to cache pre-commit, hook envs, and mise tools.
     required: false
     default: 'true'
   pre-commit-version:
@@ -70,14 +70,8 @@ runs:
         restore-keys: |
           precommit-mise-${{ runner.os }}-${{ runner.arch }}-
 
-    - name: Cache Trivy Vulnerability DB
-      if: inputs.use-container != 'true' && inputs.cache == 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
-      with:
-        path: ~/.cache/trivy
-        key: trivy-db-${{ runner.os }}-${{ runner.arch }}
-        restore-keys: |
-          trivy-db-${{ runner.os }}-${{ runner.arch }}-
+    # The Trivy vulnerability DB is not cached on purpose: it expires after a day, so Trivy
+    # downloads it again anyway, and restoring the cache is slower than the download.
 
     - name: Setup Mise & Project Tools
       if: inputs.use-container != 'true'
