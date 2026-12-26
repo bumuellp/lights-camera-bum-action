@@ -83,6 +83,39 @@ jobs:
           fi
           echo "PASS: Received valid build plan: $BUILD_MATRIX"
 
+  test-detect-changes:
+    name: Test detect-changes action
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+
+      - name: Run detect-changes with a pattern that matches every file
+        id: all
+        uses: ./detect-changes
+        with:
+          paths: '**'
+
+      - name: Run detect-changes with a pattern that matches no file
+        id: none
+        uses: ./detect-changes
+        with:
+          paths: does-not-exist/**
+
+      - name: Verify detected changes
+        shell: bash
+        env:
+          ALL: ${{ steps.all.outputs.changed }}
+          NONE: ${{ steps.none.outputs.changed }}
+          EXPECTED_NONE: ${{ github.event_name != 'pull_request' }}
+        run: |
+          echo "All files: $ALL, no file: $NONE (expected: $EXPECTED_NONE)"
+          [ "$ALL" = true ]
+          [ "$NONE" = "$EXPECTED_NONE" ]
+
   test-bump-version:
     name: Test bump-version action
     runs-on: ubuntu-latest

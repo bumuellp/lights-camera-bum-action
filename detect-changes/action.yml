@@ -1,0 +1,26 @@
+---
+name: Detect Changes
+description: Tell whether a pull request changes files that match the given paths.
+
+inputs:
+  paths:
+    description: >-
+      Newline-separated patterns in the syntax of a workflow's paths filter
+      (*, ** and ! for exclusions; the last matching pattern wins).
+    required: true
+
+outputs:
+  changed:
+    description: >-
+      'true' if a changed file matches. Always 'true' for events other than pull_request.
+    value: ${{ steps.detect.outputs.changed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Compare with the target branch
+      id: detect
+      shell: bash
+      env:
+        INPUT_PATHS: ${{ inputs.paths }}
+      run: python3 "${GITHUB_ACTION_PATH}/detect.py"
