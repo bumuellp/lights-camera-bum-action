@@ -14,6 +14,7 @@ Reusable, production-grade GitHub Actions suite for CI/CD pipelines, container p
 | **[`bump-version`](bump-version/)** | Automated SemVer release calculator based on Conventional Commits. | [Read Docs](bump-version/README.md) |
 | **[`cleanup-ghcr-packages`](cleanup-ghcr-packages/)** | Automated GHCR image retention policy preserving releases and pruning stale SHAs. | [Read Docs](cleanup-ghcr-packages/README.md) |
 | **[`plan-image-builds`](plan-image-builds/)** | Smart build matrix planner with git path diffs and workflow dispatch support. | [Read Docs](plan-image-builds/README.md) |
+| **[`detect-changes`](detect-changes/)** | Tells whether a pull request changes matching files, so that a required check can be skipped when it isn't needed. | [Read Docs](detect-changes/README.md) |
 | **[`free-disk-space`](free-disk-space/)** | Frees 20GB+ disk space on Ubuntu runners by safely removing unused SDKs. | [Read Docs](free-disk-space/README.md) |
 | **[`cleanup-docker`](cleanup-docker/)** | Post-test teardown displaying compose logs on failure and stopping containers. | [Read Docs](cleanup-docker/README.md) |
 | **[`run-authorized-ssh-script`](run-authorized-ssh-script/)** | Execute deployment scripts on remote hosts over SSH with piped environment payloads. | [Read Docs](run-authorized-ssh-script/README.md) |
