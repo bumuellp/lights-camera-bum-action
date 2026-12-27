@@ -23,6 +23,7 @@ Reusable, production-grade GitHub Actions suite for CI/CD pipelines, container p
 | **[`decrypt-sops`](decrypt-sops/)** | Decrypt SOPS-encrypted secrets using an Age secret key with automatic binary resolution. | [Read Docs](decrypt-sops/README.md) |
 | **[`setup-tofu-backend`](setup-tofu-backend/)** | Initialize OpenTofu with an S3-compatible remote state backend and masked credentials. | [Read Docs](setup-tofu-backend/README.md) |
 | **[`tofu-module-test`](tofu-module-test/)** | Set up OpenTofu, cache providers, and run `tofu validate` + `tofu test` across modules. | [Read Docs](tofu-module-test/README.md) |
+| **[`packer-validate`](packer-validate/)** | Set up Packer, install the plugins of a template, and run the full `packer validate`. | [Read Docs](packer-validate/README.md) |
 | **[`ansible-test`](ansible-test/)** | Cached `ansible-core` venv, collection build/install, and `--syntax-check` across discovered playbooks. | [Read Docs](ansible-test/README.md) |
 | **[`helm-chart-test`](helm-chart-test/)** | Set up Helm + verified `helm-unittest`, run strict `helm lint`, unit tests, and optional `ct lint`. | [Read Docs](helm-chart-test/README.md) |
 | **[`helm-chart-audit`](helm-chart-audit/)** | Render Helm charts and audit manifests with `kubeconform`, `kube-score`, and `trivy config`. | [Read Docs](helm-chart-audit/README.md) |

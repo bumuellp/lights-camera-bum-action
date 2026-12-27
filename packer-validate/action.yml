@@ -1,0 +1,38 @@
+---
+name: Packer Validate
+description: Set up Packer, install the plugins of a template, and run the full `packer validate`.
+inputs:
+  working-directory:
+    description: Folder to run Packer in. Use the same one as for the build, because paths in templates can depend on it.
+    required: false
+    default: '.'
+  template:
+    description: Template folder or file, relative to working-directory.
+    required: false
+    default: '.'
+  var-file:
+    description: File with variable values (.pkrvars.hcl or .pkrvars.json), absolute or relative to working-directory. Leave empty for none.
+    required: false
+    default: ''
+  packer-version:
+    description: Version of Packer to install.
+    required: false
+    # renovate: datasource=github-releases depName=hashicorp/packer
+    default: 'v1.16.3'
+runs:
+  using: composite
+  steps:
+    - name: Set up Packer
+      uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
+      with:
+        version: ${{ inputs.packer-version }}
+
+    - name: Validate Template
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TEMPLATE: ${{ inputs.template }}
+        VAR_FILE: ${{ inputs.var-file }}
+        # Plugins come from GitHub releases, and requests without a token hit the rate limit sooner
+        PACKER_GITHUB_API_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/validate.sh"

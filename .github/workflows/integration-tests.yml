@@ -203,6 +203,40 @@ jobs:
       node-version: '24'
       workspaces: tests/fixtures/node-app
 
+  test-packer-validate:
+    name: Test packer-validate action
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Validate a template with a plugin and variable values
+        uses: ./packer-validate
+        env:
+          HCLOUD_TOKEN: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx # only checked for its length
+        with:
+          working-directory: tests/fixtures/packer/valid
+          var-file: ../values.pkrvars.hcl
+
+      - name: Validate a template with a misspelled variable (expect failure)
+        id: invalid
+        continue-on-error: true
+        uses: ./packer-validate
+        with:
+          template: tests/fixtures/packer/invalid
+
+      - name: Verify that the invalid template failed
+        shell: bash
+        env:
+          STEP_OUTCOME: ${{ steps.invalid.outcome }}
+        run: |
+          if [ "$STEP_OUTCOME" != "failure" ]; then
+            echo "FAILED: Expected packer-validate to fail for a misspelled variable!"
+            exit 1
+          fi
+          echo "PASS: Action correctly rejected the invalid template."
+
   test-template-sync-negative:
     name: Test template-sync missing token validation
     runs-on: ubuntu-latest
