@@ -14,7 +14,7 @@ from pathlib import Path
 
 DEFAULT_ANSIBLE_CORE_VERSION = "2.21.4"
 DEFAULT_ANSIBLE_LINT_VERSION = "26.8.0"
-DEFAULT_YAMLLINT_VERSION = "1.37.1"
+DEFAULT_YAMLLINT_VERSION = "1.38.0"
 DEFAULT_PLAYBOOKS_GLOB = "playbooks/*.yml tests/*playbook*.yml"
 DEFAULT_INVENTORY = "tests/inventory.ini"
 DEFAULT_GALAXY_FILE = "galaxy.yml"

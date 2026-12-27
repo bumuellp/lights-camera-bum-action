@@ -34,7 +34,7 @@ inputs:
     description: Pinned yamllint version (used when run-lint is 'true').
     required: false
     # renovate: datasource=pypi depName=yamllint
-    default: '1.37.1'
+    default: '1.38.0'
   run-lint:
     description: Also run yamllint and ansible-lint ('true' or 'false').
     required: false

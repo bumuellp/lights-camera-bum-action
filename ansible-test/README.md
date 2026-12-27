@@ -12,7 +12,7 @@ Composite GitHub Action that installs a pinned `ansible-core` into a cached virt
 | `requirements-file` | No | `requirements.yml` | If the file exists, install its collections (empty to skip). |
 | `ansible-core-version` | No | `2.21.4` | Pinned `ansible-core` version. |
 | `ansible-lint-version` | No | `26.8.0` | Pinned `ansible-lint` version (when `run-lint` is `'true'`). |
-| `yamllint-version` | No | `1.37.1` | Pinned `yamllint` version (when `run-lint` is `'true'`). |
+| `yamllint-version` | No | `1.38.0` | Pinned `yamllint` version (when `run-lint` is `'true'`). |
 | `run-lint` | No | `'false'` | Also run `yamllint` and `ansible-lint`. |
 | `cache` | No | `'true'` | Cache the virtualenv and `~/.ansible/collections`. |
 

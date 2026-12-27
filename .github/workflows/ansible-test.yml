@@ -41,7 +41,7 @@ name: Reusable Ansible Collection & Playbook Test
         required: false
         type: string
         # renovate: datasource=pypi depName=yamllint
-        default: "1.37.1"
+        default: "1.38.0"
       run-lint:
         description: Also run yamllint and ansible-lint.
         required: false
