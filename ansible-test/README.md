@@ -10,11 +10,13 @@ Composite GitHub Action that installs a pinned `ansible-core` into a cached virt
 | `inventory` | No | `tests/inventory.ini` | Inventory file for `ansible-playbook` (empty to omit `-i`). |
 | `galaxy-file` | No | `galaxy.yml` | If the file exists, build and install the collection (empty to skip). |
 | `requirements-file` | No | `requirements.yml` | If the file exists, install its collections (empty to skip). |
-| `ansible-core-version` | No | `2.21.4` | Pinned `ansible-core` version. |
-| `ansible-lint-version` | No | `26.8.0` | Pinned `ansible-lint` version (when `run-lint` is `'true'`). |
-| `yamllint-version` | No | `1.38.0` | Pinned `yamllint` version (when `run-lint` is `'true'`). |
+| `ansible-core-version` | No | from `requirements.txt` | `ansible-core` version. |
+| `ansible-lint-version` | No | from `requirements.txt` | `ansible-lint` version (when `run-lint` is `'true'`). |
+| `yamllint-version` | No | from `requirements.txt` | `yamllint` version (when `run-lint` is `'true'`). |
 | `run-lint` | No | `'false'` | Also run `yamllint` and `ansible-lint`. |
 | `cache` | No | `'true'` | Cache the virtualenv and `~/.ansible/collections`. |
+
+The default tool versions are pinned in [`requirements.txt`](requirements.txt), which Renovate updates.
 
 ## Usage
 

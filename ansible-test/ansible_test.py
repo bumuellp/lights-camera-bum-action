@@ -12,9 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-DEFAULT_ANSIBLE_CORE_VERSION = "2.21.4"
-DEFAULT_ANSIBLE_LINT_VERSION = "26.8.0"
-DEFAULT_YAMLLINT_VERSION = "1.38.0"
+VERSIONS_FILE = Path(__file__).resolve().parent / "requirements.txt"
 DEFAULT_PLAYBOOKS_GLOB = "playbooks/*.yml tests/*playbook*.yml"
 DEFAULT_INVENTORY = "tests/inventory.ini"
 DEFAULT_GALAXY_FILE = "galaxy.yml"
@@ -41,20 +39,36 @@ def _run_cmd(cmd: list[str], env: dict[str, str] | None = None) -> int:
     return subprocess.run(cmd, env=env, check=False).returncode
 
 
+def _packages(run_lint: bool) -> dict[str, str]:
+    """Return the packages to install with their versions, inputs before requirements.txt."""
+    lines = VERSIONS_FILE.read_text(encoding="utf-8").splitlines()
+    defaults = dict(line.strip().split("==", 1) for line in lines if "==" in line)
+    names = ["ansible-core", "ansible-lint", "yamllint"] if run_lint else ["ansible-core"]
+    return {
+        name: os.environ.get(f"{name.upper().replace('-', '_')}_VERSION") or defaults[name]
+        for name in names
+    }
+
+
+def cmd_cache_key() -> int:
+    """Write the version part of the virtualenv cache key to the step outputs."""
+    run_lint = os.environ.get("RUN_LINT", "false").strip().lower() == "true"
+    key = "-".join([*_packages(run_lint).values(), *([] if run_lint else ["nolint"])])
+    print(f"Tool versions: {key}")
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        output.write(f"key={key}\n")
+    return 0
+
+
 def cmd_setup() -> int:
     """Ensure the isolated ansible-core (and optional lint) venv matches spec."""
     venv_dir = _venv_dir()
     run_lint = os.environ.get("RUN_LINT", "false").strip().lower() == "true"
     marker_file = venv_dir / ".installed-spec"
 
-    core_ver = os.environ.get("ANSIBLE_CORE_VERSION") or DEFAULT_ANSIBLE_CORE_VERSION
-    lint_ver = os.environ.get("ANSIBLE_LINT_VERSION") or DEFAULT_ANSIBLE_LINT_VERSION
-    yaml_ver = os.environ.get("YAMLLINT_VERSION") or DEFAULT_YAMLLINT_VERSION
-
-    pkgs = [f"ansible-core=={core_ver}"]
+    pkgs = [f"{name}=={version}" for name, version in _packages(run_lint).items()]
     required_bins = ["python", "ansible-playbook", "ansible-galaxy"]
     if run_lint:
-        pkgs.extend([f"ansible-lint=={lint_ver}", f"yamllint=={yaml_ver}"])
         required_bins.extend(["ansible-lint", "yamllint"])
 
     spec = f"py{sys.version_info.major}.{sys.version_info.minor} {' '.join(pkgs)}"
@@ -286,12 +300,14 @@ def cmd_run() -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Parse CLI subcommands and dispatch to setup or run."""
+    """Parse CLI subcommands and dispatch them."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser(description="Ansible collection test helper")
-    parser.add_argument("command", choices=["setup", "run"])
+    parser.add_argument("command", choices=["cache-key", "setup", "run"])
     args = parser.parse_args(argv)
+    if args.command == "cache-key":
+        return cmd_cache_key()
     if args.command == "setup":
         return cmd_setup()
     return cmd_run()

@@ -119,24 +119,35 @@ def test_action_and_workflow_valid_and_defaults_match():
     assert wf_inputs["run-lint"]["type"] == "boolean"
     assert wf_inputs["cache"]["type"] == "boolean"
 
-    for key in (
-        "ansible-core-version",
-        "ansible-lint-version",
-        "yamllint-version",
-    ):
-        assert action_data["inputs"][key]["default"] == wf_inputs[key]["default"]
+    # The versions are only pinned in requirements.txt.
+    for key in ("ansible-core-version", "ansible-lint-version", "yamllint-version"):
+        assert action_data["inputs"][key]["default"] == ""
+        assert wf_inputs[key]["default"] == ""
 
-    wf_text = WORKFLOW_FILE.read_text(encoding="utf-8")
-    action_text = ACTION_FILE.read_text(encoding="utf-8")
-    for dep in ("ansible-core", "ansible-lint", "yamllint"):
-        marker = f"# renovate: datasource=pypi depName={dep}"
-        assert marker in action_text
-        assert marker in wf_text
 
-    script_text = SCRIPT_FILE.read_text(encoding="utf-8")
-    assert action_data["inputs"]["ansible-core-version"]["default"] in script_text
-    assert action_data["inputs"]["ansible-lint-version"]["default"] in script_text
-    assert action_data["inputs"]["yamllint-version"]["default"] in script_text
+def _cache_key(tmp_path: Path, extra_env: dict[str, str]) -> str:
+    output = tmp_path / "output"
+    subprocess.run(
+        [sys.executable, str(SCRIPT_FILE), "cache-key"],
+        check=True,
+        env={"PATH": os.environ.get("PATH", ""), "GITHUB_OUTPUT": str(output), **extra_env},
+    )
+    return output.read_text()
+
+
+def test_cache_key_uses_pinned_versions(tmp_path):
+    lines = (ACTION_DIR / "requirements.txt").read_text().splitlines()
+    pins = dict(line.split("==") for line in lines if "==" in line)
+    assert set(pins) == {"ansible-core", "ansible-lint", "yamllint"}
+
+    # The action passes empty strings for inputs that are not set.
+    key = _cache_key(tmp_path, {"RUN_LINT": "true", "YAMLLINT_VERSION": ""})
+    assert key == f"key={pins['ansible-core']}-{pins['ansible-lint']}-{pins['yamllint']}\n"
+
+
+def test_cache_key_prefers_inputs_and_skips_lint_versions(tmp_path):
+    env = {"RUN_LINT": "false", "ANSIBLE_CORE_VERSION": "9.9.9", "YAMLLINT_VERSION": "8.8.8"}
+    assert _cache_key(tmp_path, env) == "key=9.9.9-nolint\n"
 
 
 def test_script_is_executable():
