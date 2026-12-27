@@ -5,6 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 ACTION_ROOT = Path(__file__).resolve().parent.parent
@@ -356,6 +357,24 @@ def test_run_consumer_mode_installs_requirements_with_upgrade(tmp_path):
         line.startswith("ansible-galaxy collection install --upgrade -r requirements.yml")
         for line in lines
     )
+
+
+@pytest.mark.parametrize(("cached", "expected"), [(True, 0), (False, 1)])
+def test_run_uses_cached_collections_when_galaxy_is_down(tmp_path, cached, expected):
+    _make_project(tmp_path, deps={"ansible.posix": ">=1.5.0"})
+    venv, log, _ = _make_mock_venv(tmp_path)
+    galaxy = venv / "bin" / "ansible-galaxy"
+    build = galaxy.read_text().removeprefix("#!/usr/bin/env bash\n")
+    fails = "*--upgrade*" if cached else "*--upgrade*|*galaxy-deps.yml*"
+    _write_exec(
+        galaxy, f'case "$*" in {fails}) echo "failed $*" >> "{log}"; exit 1 ;; esac\n{build}'
+    )
+
+    res = _run_cli(tmp_path, venv, {"PLAYBOOKS_GLOB": "playbooks/*.yml"})
+    assert res.returncode == expected, res.stderr
+    assert "::warning::" in res.stdout
+    checked = any(line.startswith("ansible-playbook") for line in log.read_text().splitlines())
+    assert checked is cached
 
 
 def test_run_lint_invokes_and_propagates_failures(tmp_path):
