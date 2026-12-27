@@ -99,6 +99,22 @@ def cmd_setup() -> int:
     return 0
 
 
+def _install_requirements(requirements: str, collections_dir: Path, env: dict[str, str]) -> int:
+    """Install the newest matching collections, or keep cached ones if that fails."""
+    install = ["ansible-galaxy", "collection", "install"]
+    args = ["-r", requirements, "-p", str(collections_dir)]
+    if _run_cmd([*install, "--upgrade", *args], env=env) == 0:
+        return 0
+
+    # Without --upgrade, ansible-galaxy does not contact the server for collections that are
+    # already installed in a suitable version, so cached ones still work during an outage.
+    print("::warning::Could not update the Ansible collections, trying the cached versions")
+    path = os.pathsep.join(
+        filter(None, [str(collections_dir), env.get("ANSIBLE_COLLECTIONS_PATH")])
+    )
+    return _run_cmd([*install, *args], env={**env, "ANSIBLE_COLLECTIONS_PATH": path})
+
+
 def _install_galaxy_dependencies(
     galaxy_file: Path, tmp_dir: Path, collections_dir: Path, env: dict[str, str]
 ) -> int:
@@ -125,19 +141,7 @@ def _install_galaxy_dependencies(
     ]
     deps_req.write_text(yaml.safe_dump({"collections": items}), encoding="utf-8")
     print(f"=== Installing collection dependencies from {galaxy_file} ===")
-    return _run_cmd(
-        [
-            "ansible-galaxy",
-            "collection",
-            "install",
-            "--upgrade",
-            "-r",
-            str(deps_req),
-            "-p",
-            str(collections_dir),
-        ],
-        env=env,
-    )
+    return _install_requirements(str(deps_req), collections_dir, env)
 
 
 def _build_local_collection(
@@ -242,19 +246,7 @@ def cmd_run() -> int:
 
         if requirements_raw and Path(requirements_raw).is_file():
             print(f"=== Installing collections from {requirements_raw} ===")
-            rc = _run_cmd(
-                [
-                    "ansible-galaxy",
-                    "collection",
-                    "install",
-                    "--upgrade",
-                    "-r",
-                    requirements_raw,
-                    "-p",
-                    str(collections_dir),
-                ],
-                env=env,
-            )
+            rc = _install_requirements(requirements_raw, collections_dir, env)
             if rc != 0:
                 return rc
 

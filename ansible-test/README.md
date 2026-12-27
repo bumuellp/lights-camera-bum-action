@@ -1,6 +1,6 @@
 # `ansible-test`
 
-Composite GitHub Action that installs a pinned `ansible-core` into a cached virtualenv, builds and installs the local collection (when `galaxy.yml` exists) plus any Galaxy dependencies (`requirements.yml`), optionally runs `yamllint` + `ansible-lint`, and runs `ansible-playbook --syntax-check` on every playbook matching the configured globs. Both the Python virtualenv and installed Galaxy collections are cached via `actions/cache`.
+Composite GitHub Action that installs a pinned `ansible-core` into a cached virtualenv, builds and installs the local collection (when `galaxy.yml` exists) plus any Galaxy dependencies (`requirements.yml`), optionally runs `yamllint` + `ansible-lint`, and runs `ansible-playbook --syntax-check` on every playbook matching the configured globs. Both the Python virtualenv and installed Galaxy collections are cached via `actions/cache`. When Ansible Galaxy is unavailable, the cached collections are used as long as their versions still match.
 
 ## Inputs
 
