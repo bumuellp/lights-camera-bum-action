@@ -69,7 +69,7 @@ jobs:
           persist-credentials: false
 
       - name: Validate & Syntax-Check Ansible
-        uses: bumuellp/lights-camera-bum-action/ansible-test@a888e2f9ff9dba517a64223558ca11a4333dfb06 # v1
+        uses: bumuellp/lights-camera-bum-action/ansible-test@069d5c53c5a5d0218ac1bd2733842fd98eb5bd3d # v1
         with:
           playbooks-glob: ${{ inputs.playbooks-glob }}
           inventory: ${{ inputs.inventory }}
