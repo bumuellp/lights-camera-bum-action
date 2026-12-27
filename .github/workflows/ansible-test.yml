@@ -25,23 +25,20 @@ name: Reusable Ansible Collection & Playbook Test
         type: string
         default: "requirements.yml"
       ansible-core-version:
-        description: Pinned ansible-core version.
+        description: ansible-core version (empty for the default of the action).
         required: false
         type: string
-        # renovate: datasource=pypi depName=ansible-core
-        default: "2.21.4"
+        default: ""
       ansible-lint-version:
-        description: Pinned ansible-lint version (used when run-lint is true).
+        description: ansible-lint version, used when run-lint is true (empty for the default of the action).
         required: false
         type: string
-        # renovate: datasource=pypi depName=ansible-lint
-        default: "26.8.0"
+        default: ""
       yamllint-version:
-        description: Pinned yamllint version (used when run-lint is true).
+        description: yamllint version, used when run-lint is true (empty for the default of the action).
         required: false
         type: string
-        # renovate: datasource=pypi depName=yamllint
-        default: "1.37.1"
+        default: ""
       run-lint:
         description: Also run yamllint and ansible-lint.
         required: false
@@ -72,7 +69,7 @@ jobs:
           persist-credentials: false
 
       - name: Validate & Syntax-Check Ansible
-        uses: bumuellp/lights-camera-bum-action/ansible-test@a888e2f9ff9dba517a64223558ca11a4333dfb06 # v1
+        uses: bumuellp/lights-camera-bum-action/ansible-test@069d5c53c5a5d0218ac1bd2733842fd98eb5bd3d # v1
         with:
           playbooks-glob: ${{ inputs.playbooks-glob }}
           inventory: ${{ inputs.inventory }}

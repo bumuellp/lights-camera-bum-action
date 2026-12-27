@@ -2,5 +2,14 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>bumuellp/.github:renovate-config"
+  ],
+  "packageRules": [
+    {
+      "description": "Update the tools of ansible-test together, because ansible-lint needs a matching yamllint",
+      "matchFileNames": ["ansible-test/requirements.txt"],
+      "groupName": "ansible-test tools",
+      "semanticCommitType": "fix",
+      "semanticCommitScope": "ansible-test"
+    }
   ]
 }
