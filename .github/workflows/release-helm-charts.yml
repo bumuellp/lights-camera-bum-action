@@ -112,7 +112,7 @@ jobs:
     name: Verify Charts Before Release
     permissions:
       contents: read
-    uses: bumuellp/lights-camera-bum-action/.github/workflows/helm-ci.yml@v1
+    uses: bumuellp/lights-camera-bum-action/.github/workflows/helm-ci.yml@5ae9a610d5bd2019b9bbab56144cee600649c115 # v1
     with:
       charts-dir: ${{ inputs.charts-dir }}
       charts: ${{ inputs.charts }}
