@@ -60,7 +60,7 @@ jobs:
 
       - name: Calculate Next Version
         id: bump
-        uses: bumuellp/lights-camera-bum-action/bump-version@c492c106db70bdf90ca02a1ad39c9470ae817ab9 # v1.20.0
+        uses: bumuellp/lights-camera-bum-action/bump-version@5ae9a610d5bd2019b9bbab56144cee600649c115 # v1.24.0
         with:
           force-bump: ${{ inputs.force-bump }}
 

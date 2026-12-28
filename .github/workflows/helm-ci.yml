@@ -142,7 +142,7 @@ jobs:
           persist-credentials: false
 
       - name: Audit Rendered Helm Charts
-        uses: bumuellp/lights-camera-bum-action/helm-chart-audit@c492c106db70bdf90ca02a1ad39c9470ae817ab9 # v1
+        uses: bumuellp/lights-camera-bum-action/helm-chart-audit@5ae9a610d5bd2019b9bbab56144cee600649c115 # v1
         with:
           charts-dir: ${{ inputs.charts-dir }}
           charts: ${{ inputs.charts }}
