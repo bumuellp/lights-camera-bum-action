@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Setup and run Ansible collection builds, dependency installs, and syntax checks."""
+"""Build collections, install dependencies, check the syntax of playbooks, and run them in containers."""
 
 from __future__ import annotations
 
 import argparse
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,8 @@ DEFAULT_PLAYBOOKS_GLOB = "playbooks/*.yml tests/*playbook*.yml"
 DEFAULT_INVENTORY = "tests/inventory.ini"
 DEFAULT_GALAXY_FILE = "galaxy.yml"
 DEFAULT_REQUIREMENTS_FILE = "requirements.yml"
+CONTAINER_DIR = Path(__file__).resolve().parent / "container"
+DEFAULT_CONTAINER_IMAGE = "debian:13"
 
 
 def _env_or_default(name: str, default: str) -> str:
@@ -229,13 +232,61 @@ def _compose_collections_path(local_dir: Path | None, collections_dir: Path, exi
     return os.pathsep.join(parts)
 
 
+def _run_twice(playbook: str, container: str, env: dict[str, str]) -> int:
+    """Run a playbook in a running container. The second run must not change anything."""
+    # The comma makes it a list of hosts instead of a file
+    cmd = ["ansible-playbook", "-i", f"{container},", "-c", "community.docker.docker", playbook]
+    print(f"=== Running {playbook} in a container ===")
+    rc = _run_cmd(cmd, env=env)
+    if rc != 0:
+        return rc
+
+    print(f"=== Running {playbook} again, which must not change anything ===")
+    second = subprocess.run(cmd, env=env, check=False, stdout=subprocess.PIPE, text=True)
+    print(second.stdout)
+    if second.returncode == 0 and not re.search(r"\bchanged=0\b", second.stdout):
+        print(
+            f"ERROR: the second run of {playbook} changed something, or no host matched",
+            file=sys.stderr,
+        )
+        return 1
+    return second.returncode
+
+
+def _run_in_containers(playbooks: list[str], image: str, env: dict[str, str]) -> int:
+    """Run every playbook in its own container with systemd."""
+    tag = "ansible-test-container"
+    build = ["docker", "build", "-q", "-t", tag, "--build-arg", f"IMAGE={image}"]
+    rc = _run_cmd([*build, str(CONTAINER_DIR)], env=env)
+    if rc != 0:
+        return rc
+
+    for number, playbook in enumerate(playbooks):
+        name = f"ansible-test-{os.getpid()}-{number}"
+        # systemd needs these rights, and roles that set up a firewall or a tunnel do, too
+        start = ["docker", "run", "-d", "--privileged", "--tmpfs", "/run", "--name", name, tag]
+        try:
+            rc = _run_cmd(start, env=env)
+            if rc == 0:
+                # Its exit code also tells about units that never work in a container
+                _run_cmd(["docker", "exec", name, "systemctl", "is-system-running", "--wait"], env)
+                rc = _run_twice(playbook, name, env)
+        finally:
+            subprocess.run(["docker", "rm", "-f", name], env=env, check=False, capture_output=True)
+        if rc != 0:
+            return rc
+    return 0
+
+
 def cmd_run() -> int:
-    """Build/install Ansible collections, optionally lint, and syntax-check playbooks."""
+    """Build/install Ansible collections, optionally lint, then check and run playbooks."""
     playbooks_glob = os.environ.get("PLAYBOOKS_GLOB") or DEFAULT_PLAYBOOKS_GLOB
     inventory = _env_or_default("INVENTORY", DEFAULT_INVENTORY)
     galaxy_raw = _env_or_default("GALAXY_FILE", DEFAULT_GALAXY_FILE)
     requirements_raw = _env_or_default("REQUIREMENTS_FILE", DEFAULT_REQUIREMENTS_FILE)
     run_lint = os.environ.get("RUN_LINT", "false").strip().lower() == "true"
+    container_glob = os.environ.get("CONTAINER_PLAYBOOKS_GLOB", "")
+    container_image = os.environ.get("CONTAINER_IMAGE") or DEFAULT_CONTAINER_IMAGE
 
     env = os.environ.copy()
     venv_bin = _venv_dir() / "bin"
@@ -261,6 +312,14 @@ def cmd_run() -> int:
         if requirements_raw and Path(requirements_raw).is_file():
             print(f"=== Installing collections from {requirements_raw} ===")
             rc = _install_requirements(requirements_raw, collections_dir, env)
+            if rc != 0:
+                return rc
+
+        if container_glob:
+            print("=== Installing the Docker connection plugin ===")
+            rc = _install_requirements(
+                str(CONTAINER_DIR / "requirements.yml"), collections_dir, env
+            )
             if rc != 0:
                 return rc
 
@@ -295,6 +354,13 @@ def cmd_run() -> int:
             rc = _run_cmd(["ansible-playbook", *inv_args, pb, "--syntax-check"], env=env)
             if rc != 0:
                 return rc
+
+        if container_glob:
+            playbooks = _discover_playbooks(container_glob)
+            if not playbooks:
+                print(f"ERROR: No playbooks found matching: {container_glob}", file=sys.stderr)
+                return 1
+            return _run_in_containers(playbooks, container_image, env)
 
     return 0
 

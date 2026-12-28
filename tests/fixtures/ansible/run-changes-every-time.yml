@@ -1,0 +1,9 @@
+---
+- name: Change something on every run
+  hosts: all
+  tasks:
+    - name: Touch a file
+      ansible.builtin.file:
+        path: /etc/ansible-test
+        state: touch
+        mode: "0644"

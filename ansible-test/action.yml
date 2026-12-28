@@ -2,7 +2,8 @@
 name: Ansible Collection & Playbook Validate
 description: >-
   Set up a cached ansible-core virtualenv, build and install the local
-  collection and its Galaxy dependencies, and syntax-check discovered playbooks.
+  collection and its Galaxy dependencies, syntax-check discovered playbooks, and
+  optionally run playbooks in a container.
 inputs:
   playbooks-glob:
     description: Space-separated glob pattern(s) of playbooks to syntax-check.
@@ -36,6 +37,16 @@ inputs:
     description: Also run yamllint and ansible-lint ('true' or 'false').
     required: false
     default: 'false'
+  container-playbooks-glob:
+    description: >-
+      Space-separated glob pattern(s) of playbooks to run twice in a new container each (empty to skip).
+      They need `hosts: all`, and the second run must not change anything.
+    required: false
+    default: ''
+  container-image:
+    description: Debian or Ubuntu image for these containers.
+    required: false
+    default: 'debian:13'
   cache:
     description: Whether to cache the Python virtualenv and Galaxy collections ('true' or 'false').
     required: false
@@ -76,11 +87,12 @@ runs:
         path: ~/.ansible/collections
         key: >-
           ansible-collections-${{ runner.os }}-${{ runner.arch }}-${{
-          hashFiles(inputs.galaxy-file, inputs.requirements-file) }}
+          hashFiles(inputs.galaxy-file, inputs.requirements-file) }}${{
+          inputs.container-playbooks-glob != '' && '-container' || '' }}
         restore-keys: |
           ansible-collections-${{ runner.os }}-${{ runner.arch }}-
 
-    - name: Build, Install & Syntax-Check Ansible
+    - name: Build, Install & Test Ansible
       shell: bash
       env:
         PLAYBOOKS_GLOB: ${{ inputs.playbooks-glob }}
@@ -88,6 +100,8 @@ runs:
         GALAXY_FILE: ${{ inputs.galaxy-file }}
         REQUIREMENTS_FILE: ${{ inputs.requirements-file }}
         RUN_LINT: ${{ inputs.run-lint }}
+        CONTAINER_PLAYBOOKS_GLOB: ${{ inputs.container-playbooks-glob }}
+        CONTAINER_IMAGE: ${{ inputs.container-image }}
       run: >-
         "$HOME/.local/share/ansible-test-venv/bin/python"
         "$GITHUB_ACTION_PATH/ansible_test.py" run

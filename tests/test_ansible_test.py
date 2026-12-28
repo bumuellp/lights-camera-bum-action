@@ -23,6 +23,8 @@ INPUT_KEYS = (
     "ansible-lint-version",
     "yamllint-version",
     "run-lint",
+    "container-playbooks-glob",
+    "container-image",
     "cache",
 )
 
@@ -531,3 +533,70 @@ def test_run_propagates_galaxy_failure(tmp_path):
         {"PLAYBOOKS_GLOB": "playbooks/a.yml", "GALAXY_FILE": "galaxy.yml"},
     )
     assert res.returncode == 5
+
+
+def _run_in_container(tmp_path: Path, recaps: list[str], playbooks: int = 1):
+    """Run playbooks with a fake Docker. Each recap is the result of one run in a container."""
+    venv, log, _ = _make_mock_venv(tmp_path)
+    recaps_file = tmp_path / "recaps"
+    recaps_file.write_text("".join(f"{recap}\n" for recap in recaps))
+    _write_exec(venv / "bin" / "docker", f'echo "docker $*" >> "{log}"\n')
+    _write_exec(
+        venv / "bin" / "ansible-playbook",
+        f'case "$*" in *--syntax-check*) exit 0 ;; esac\n'
+        f'echo "ansible-playbook $*" >> "{log}"\n'
+        f'recap="$(head -1 "{recaps_file}")"\n'
+        f'sed -i 1d "{recaps_file}"\n'
+        'echo "$recap"\n'
+        '[[ "$recap" != *failed=1* ]]\n',
+    )
+    for number in range(playbooks):
+        (tmp_path / f"run-{number}.yml").write_text("---\n")
+    env = {"PLAYBOOKS_GLOB": "run-*.yml", "CONTAINER_PLAYBOOKS_GLOB": "run-*.yml", "INVENTORY": ""}
+    res = _run_cli(tmp_path, venv, env)
+    calls = [
+        line.split(" ")[:2] for line in log.read_text().splitlines() if "ansible-galaxy" not in line
+    ]
+    return res, [name if name != "docker" else f"docker {command}" for name, command in calls]
+
+
+CONTAINER_START = ["docker run", "docker exec"]
+
+
+def test_container_runs_every_playbook_twice_in_its_own_container(tmp_path):
+    res, calls = _run_in_container(
+        tmp_path, ["changed=3 failed=0", "changed=0 failed=0"] * 2, playbooks=2
+    )
+    assert res.returncode == 0, res.stderr
+    one = [*CONTAINER_START, "ansible-playbook", "ansible-playbook", "docker rm"]
+    assert calls == ["docker build", *one, *one]
+
+
+@pytest.mark.parametrize(
+    ("recaps", "runs"),
+    [
+        (["changed=1 failed=1"], 1),
+        (["changed=1 failed=0", "changed=0 failed=1"], 2),
+        (["changed=1 failed=0", "changed=1 failed=0"], 2),
+        (["changed=1 failed=0", "changed=10 failed=0"], 2),
+        (["", "no hosts matched"], 2),
+    ],
+)
+def test_container_failures_are_reported_and_cleaned_up(tmp_path, recaps, runs):
+    res, calls = _run_in_container(tmp_path, recaps, playbooks=2)
+    assert res.returncode == 1
+    assert calls == [
+        "docker build",
+        *CONTAINER_START,
+        *["ansible-playbook"] * runs,
+        "docker rm",
+    ]
+
+
+def test_container_needs_matching_playbooks(tmp_path):
+    venv, _, _ = _make_mock_venv(tmp_path)
+    (tmp_path / "site.yml").write_text("---\n")
+    env = {"PLAYBOOKS_GLOB": "site.yml", "CONTAINER_PLAYBOOKS_GLOB": "missing.yml", "INVENTORY": ""}
+    res = _run_cli(tmp_path, venv, env)
+    assert res.returncode == 1
+    assert "No playbooks found matching: missing.yml" in res.stderr

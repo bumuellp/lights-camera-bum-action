@@ -16,3 +16,6 @@ scanners:
 
 # Default exit code (0 = non-blocking report)
 exit-code: 0
+
+# Accepted findings with their reasons
+ignorefile: .trivyignore.yaml

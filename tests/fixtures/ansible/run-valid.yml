@@ -1,0 +1,14 @@
+---
+- name: Change something once
+  hosts: all
+  tasks:
+    - name: Start a service, which needs systemd
+      ansible.builtin.systemd_service:
+        name: systemd-journald
+        state: started
+
+    - name: Write a file
+      ansible.builtin.copy:
+        content: test
+        dest: /etc/ansible-test
+        mode: "0644"
