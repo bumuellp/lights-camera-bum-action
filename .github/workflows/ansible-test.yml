@@ -44,6 +44,16 @@ name: Reusable Ansible Collection & Playbook Test
         required: false
         type: boolean
         default: false
+      container-playbooks-glob:
+        description: Space-separated glob pattern(s) of playbooks to run twice in a container (empty to skip).
+        required: false
+        type: string
+        default: ""
+      container-image:
+        description: Debian or Ubuntu image for these containers.
+        required: false
+        type: string
+        default: "debian:13"
       cache:
         description: Whether to cache the Python virtualenv and Galaxy collections.
         required: false
@@ -79,4 +89,6 @@ jobs:
           ansible-lint-version: ${{ inputs.ansible-lint-version }}
           yamllint-version: ${{ inputs.yamllint-version }}
           run-lint: ${{ format('{0}', inputs.run-lint) }}
+          container-playbooks-glob: ${{ inputs.container-playbooks-glob }}
+          container-image: ${{ inputs.container-image }}
           cache: ${{ format('{0}', inputs.cache) }}

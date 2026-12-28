@@ -237,6 +237,41 @@ jobs:
           fi
           echo "PASS: Action correctly rejected the invalid template."
 
+  test-ansible-test-container:
+    name: Test ansible-test in a container
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Run a playbook that changes something once
+        uses: ./ansible-test
+        with:
+          playbooks-glob: tests/fixtures/ansible/*.yml
+          inventory: ''
+          container-playbooks-glob: tests/fixtures/ansible/run-valid.yml
+
+      - name: Run a playbook that changes something every time (expect failure)
+        id: changes
+        continue-on-error: true
+        uses: ./ansible-test
+        with:
+          playbooks-glob: tests/fixtures/ansible/*.yml
+          inventory: ''
+          container-playbooks-glob: tests/fixtures/ansible/run-changes-every-time.yml
+
+      - name: Verify that the second playbook failed
+        shell: bash
+        env:
+          STEP_OUTCOME: ${{ steps.changes.outcome }}
+        run: |
+          if [ "$STEP_OUTCOME" != "failure" ]; then
+            echo "FAILED: Expected ansible-test to fail for a playbook that changes something on every run!"
+            exit 1
+          fi
+          echo "PASS: Action correctly rejected the playbook."
+
   test-template-sync-negative:
     name: Test template-sync missing token validation
     runs-on: ubuntu-latest

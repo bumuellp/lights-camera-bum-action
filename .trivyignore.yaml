@@ -1,0 +1,6 @@
+---
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - ansible-test/container/Dockerfile
+    statement: systemd only runs as root, and the container only exists during a test
